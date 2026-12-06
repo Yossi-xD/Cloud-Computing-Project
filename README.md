@@ -11,7 +11,10 @@ The project secures the path from the moment a lab asks to send a result until t
 | File | What it is |
 | --- | --- |
 | `מטלה מס 3 - קורס מחשוב ענן תשפז.pdf` | The assignment |
-| `מסמך אפיון מטלה מס 3 - קורס מחשוב ענן תשפז.pdf` | Our design document |
+| `CC Design Document.pdf` | Our design document |
+| `diagrams/architecture.drawio` | Architecture diagram (diagrams.net source) |
+| `diagrams/architecture.pdf` | Architecture diagram (PDF) |
+| `scripts/` | AWS CLI scripts, run from the Ubuntu server |
 
 **Deadlines:** 
 design document 13/12/2026 ·
