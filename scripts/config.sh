@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Shared settings for every project script. Load with: source config.sh
+
+export AWS_REGION="il-central-1"           # Israel (Tel Aviv): every resource lives here
+export AWS_DEFAULT_REGION="$AWS_REGION"
+
+export LANDING_BUCKET="ccc-project-landing"         # labs upload here; nothing reads it but the checks
+export CLEAN_BUCKET="ccc-project-clean"             # files that passed every check (the repository)
+export QUARANTINE_BUCKET="ccc-project-quarantine"   # suspicious files, security role only
+
+export ALL_BUCKETS="$LANDING_BUCKET $CLEAN_BUCKET $QUARANTINE_BUCKET"

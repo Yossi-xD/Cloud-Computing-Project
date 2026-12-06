@@ -11,5 +11,8 @@ The project secures the path from the moment a lab asks to send a result until t
 | File | What it is |
 | --- | --- |
 | `מטלה מס 3 - קורס מחשוב ענן תשפז.pdf` | The assignment |
+| `מסמך אפיון מטלה מס 3 - קורס מחשוב ענן תשפז.pdf` | Our design document |
 
-**Deadlines:** design document 13/12/2026 · submission and presentation 20/12/2026.
+**Deadlines:** 
+design document 13/12/2026 ·
+submission and presentation 20/12/2026.

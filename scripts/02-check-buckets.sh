@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Step 2: show that the hardening from step 1 is in place, then test one upload.
+# Run it after 01-harden-buckets.sh; its output is good evidence for the defense.
+set -euo pipefail
+cd "$(dirname "$0")"
+source ./config.sh
+
+for B in $ALL_BUCKETS; do
+  echo "=== $B ==="
+  echo "region:     $(aws s3api get-bucket-location --bucket "$B" --query LocationConstraint --output text)"
+  echo "versioning: $(aws s3api get-bucket-versioning --bucket "$B" --query Status --output text)"
+  echo "encryption: $(aws s3api get-bucket-encryption --bucket "$B" \
+    --query 'ServerSideEncryptionConfiguration.Rules[0].ApplyServerSideEncryptionByDefault.SSEAlgorithm' --output text)"
+  echo "public access block:"
+  aws s3api get-public-access-block --bucket "$B" --query PublicAccessBlockConfiguration
+  echo "policy statements: $(aws s3api get-bucket-policy --bucket "$B" --query Policy --output text \
+    | python3 -c 'import json,sys; print([s["Sid"] for s in json.load(sys.stdin)["Statement"]])')"
+done
+
+echo
+echo "=== test upload to the landing bucket ==="
+cat > /tmp/T-0001.json <<'EOF'
+{
+  "test_id": "T-0001",
+  "lab_id": "LAB-07",
+  "patient_id": "P-55821",
+  "test_type": "CBC",
+  "sampled_at": "2026-12-06T08:15:00Z",
+  "results": [
+    { "code": "HGB", "value": 13.4, "unit": "g/dL" },
+    { "code": "WBC", "value": 6.8, "unit": "10^3/uL" }
+  ]
+}
+EOF
+aws s3 cp /tmp/T-0001.json "s3://$LANDING_BUCKET/incoming/LAB-07/T-0001.json"
+aws s3 ls "s3://$LANDING_BUCKET" --recursive
