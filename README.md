@@ -29,7 +29,7 @@ No file goes straight into the repository: every file lands in an isolated bucke
 | `ccc-project-landing` | Isolated waiting area. Labs write here, only the scanner reads |
 | `ccc-project-clean` | The repository, `<lab_id>/<test_id>.json`. Processing apps read only |
 | `ccc-project-quarantine` | Suspicious files. Only the security admin reads |
-| `ccc-project-logs` | S3 access logs and the scanner's decision log |
+| `ccc-project-log` | S3 access logs and the scanner's decision log |
 
 All buckets: Block Public Access, ACLs disabled, SSE-S3 (AES-256) encryption, versioning, HTTPS only.
 Everything runs in region `il-central-1` (Tel Aviv).

@@ -8,6 +8,6 @@ export LANDING_BUCKET="ccc-project-landing"         # labs upload here; nothing 
 export CLEAN_BUCKET="ccc-project-clean"             # files that passed every check (the repository)
 export QUARANTINE_BUCKET="ccc-project-quarantine"   # suspicious files, security role only
 
-export LOGS_BUCKET="ccc-project-logs"               # S3 access logs + the scanner's decision log (replaces DynamoDB)
+export LOGS_BUCKET="ccc-project-log"               # S3 access logs + the scanner's decision log (replaces DynamoDB)
 
 export ALL_BUCKETS="$LANDING_BUCKET $CLEAN_BUCKET $QUARANTINE_BUCKET $LOGS_BUCKET"
