@@ -1,21 +1,53 @@
 # Cloud Computing Project – Protecting blood test results
 
 Assignment 3 of the Cloud Computing course, Shenkar, 2026/27 (תשפ"ז).
+Yousef Yousef and Khairy Krayyem.
 
-An HMO (קופת חולים) receives blood test results from external labs and stores them in an Amazon S3 bucket.
+An HMO (קופת חולים) receives blood test results from external labs and stores them in Amazon S3.
 The project secures the path from the moment a lab asks to send a result until the file is ready for processing:
 
 - secure upload of results to the repository
 - detection and isolation of suspicious files, with an alert to the information security admin
+
+## How it works
+
+The only AWS service is **Amazon S3**, with IAM controlling access to it.
+No file goes straight into the repository: every file lands in an isolated bucket and is checked first.
+
+1. Each lab has its own IAM user and access key.
+2. The lab uploads its result over HTTPS, with the file's SHA-256 in the object metadata.
+3. The bucket and IAM policies allow it to write `*.json` files to `incoming/<lab_id>/` only.
+4. `scan.sh` runs from cron on the HMO's Ubuntu server (`ccc-server`) every minute and downloads new files.
+5. It checks each file: real file type (`file`), malware (ClamAV), schema and values (`jq`), SHA-256 (`sha256sum`), `lab_id` against the folder, duplicate `test_id`, and upload hours.
+6. A file that passes moves to the clean bucket (`aws s3 mv`).
+7. A file that fails moves to quarantine, with the reason in an object tag.
+8. The security admin gets an e-mail from the server.
+9. Every decision is written to the logs bucket, next to S3 server access logs.
+
+| Bucket | Role |
+| --- | --- |
+| `ccc-project-landing` | Isolated waiting area. Labs write here, only the scanner reads |
+| `ccc-project-clean` | The repository, `<lab_id>/<test_id>.json`. Processing apps read only |
+| `ccc-project-quarantine` | Suspicious files. Only the security admin reads |
+| `ccc-project-logs` | S3 access logs and the scanner's decision log |
+
+All buckets: Block Public Access, ACLs disabled, SSE-S3 (AES-256) encryption, versioning, HTTPS only.
+Everything runs in region `il-central-1` (Tel Aviv).
+
+## Files
 
 | File | What it is |
 | --- | --- |
 | `מטלה מס 3 - קורס מחשוב ענן תשפז.pdf` | The assignment |
 | `CC Design Document.pdf` | Our design document |
 | `diagrams/architecture.drawio` | Architecture diagram (diagrams.net source) |
-| `diagrams/architecture.pdf` | Architecture diagram (PDF) |
-| `scripts/` | AWS CLI scripts, run from the Ubuntu server |
+| `diagrams/Protectionbloodtest.drawio.pdf`, `.png` | Architecture diagram, exported |
+| `scripts/config.sh` | Shared settings: region and bucket names |
+| `scripts/01-harden-buckets.sh` | Locks down every bucket (public access, ACLs, versioning, encryption, HTTPS only) |
+| `scripts/02-check-buckets.sh` | Shows the hardening is in place, then tests one upload |
 
-**Deadlines:** 
-design document 13/12/2026 ·
-submission and presentation 20/12/2026.
+All scripts use the AWS CLI and run from the Ubuntu server.
+
+## Deadlines
+
+Design document 13/12/2026 · submission and presentation 20/12/2026.
