@@ -41,7 +41,7 @@ Everything runs in region `il-central-1` (Tel Aviv).
 | `מטלה מס 3 - קורס מחשוב ענן תשפז.pdf` | The assignment |
 | `CC Design Document.pdf` | Our design document |
 | `diagrams/architecture.drawio` | Architecture diagram (diagrams.net source) |
-| `diagrams/Protectionbloodtest.drawio.pdf`, `.png` | Architecture diagram, exported |
+| `diagrams/protectingbloodtest.drawio.pdf`, `.png` | Architecture diagram, exported |
 | `scripts/config.sh` | Shared settings: region and bucket names |
 | `scripts/01-harden-buckets.sh` | Locks down every bucket (public access, ACLs, versioning, encryption, HTTPS only) |
 | `scripts/02-check-buckets.sh` | Shows the hardening is in place, then tests one upload |
