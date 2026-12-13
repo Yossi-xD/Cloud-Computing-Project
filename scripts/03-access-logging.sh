@@ -12,11 +12,11 @@ source ./config.sh
 source ./policy.sh
 
 # 1. The log bucket (create it if it does not exist yet)
-if aws s3api head-bucket --bucket "$LOGS_BUCKET" 2>/dev/null; then
+if aws s3api head-bucket --bucket "$LOGS_BUCKET" >/dev/null 2>&1; then
   echo "$LOGS_BUCKET exists"
 else
   aws s3api create-bucket --bucket "$LOGS_BUCKET" \
-    --create-bucket-configuration LocationConstraint="$AWS_REGION"
+    --create-bucket-configuration LocationConstraint="$AWS_REGION" >/dev/null
   echo "created $LOGS_BUCKET"
 fi
 

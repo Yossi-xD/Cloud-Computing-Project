@@ -11,3 +11,6 @@ export QUARANTINE_BUCKET="ccc-project-quarantine"   # suspicious files, security
 export LOGS_BUCKET="ccc-project-log"               # S3 access logs + the scanner's decision log (replaces DynamoDB)
 
 export ALL_BUCKETS="$LANDING_BUCKET $CLEAN_BUCKET $QUARANTINE_BUCKET $LOGS_BUCKET"
+
+# The labs that may upload. Each one gets an IAM user (lab-07, ...) and an AWS CLI profile of the same name.
+export LABS="LAB-07 LAB-12"

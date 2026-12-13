@@ -1,0 +1,11 @@
+{
+  "Statement": [
+    {
+      "Sid": "DenyUploadOutsideIncomingJson",
+      "Effect": "Deny",
+      "Principal": "*",
+      "Action": "s3:PutObject",
+      "NotResource": "arn:aws:s3:::__LANDING__/incoming/*/*.json"
+    }
+  ]
+}
