@@ -51,6 +51,8 @@ Everything runs in region `il-central-1` (Tel Aviv).
 | `scripts/03-access-logging.sh` | Creates the log bucket if needed and sends every bucket's access log to it |
 | `scripts/04-lab-users.sh` | One IAM user per lab: may only upload `*.json` to `incoming/<its lab>/`; saves its key as a CLI profile |
 | `scripts/05-test-lab-users.sh` | Plays a lab and proves what it can and cannot do (PASS / FAIL per test) |
+| `scripts/06-scanner-user.sh` | IAM user `ccc-scanner` (profile `scanner`) for `scan.sh`: takes files from landing, writes clean / quarantine / log, can never delete stored data |
+| `scripts/07-test-scanner-user.sh` | Proves the scanner permissions: moves, tag, log, duplicate check, and the refused deletes (PASS / FAIL per test) |
 
 All scripts use the AWS CLI and run from the Ubuntu server.
 
