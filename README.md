@@ -43,8 +43,11 @@ Everything runs in region `il-central-1` (Tel Aviv).
 | `diagrams/architecture.drawio` | Architecture diagram (diagrams.net source) |
 | `diagrams/protectingbloodtest.drawio.pdf`, `.png` | Architecture diagram, exported |
 | `scripts/config.sh` | Shared settings: region and bucket names |
-| `scripts/01-harden-buckets.sh` | Locks down every bucket (public access, ACLs, versioning, encryption, HTTPS only) |
-| `scripts/02-check-buckets.sh` | Shows the hardening is in place, then tests one upload |
+| `scripts/policy.sh` | Builds each bucket's full policy: HTTPS only + the rules in `scripts/policies/<role>.json` |
+| `scripts/policies/log.json` | Lets S3 write access logs into the log bucket |
+| `scripts/01-harden-buckets.sh` | Locks down all four buckets (public access, ACLs, versioning, encryption, HTTPS only) |
+| `scripts/02-check-buckets.sh` | Shows the hardening and access logging are in place, then tests one upload |
+| `scripts/03-access-logging.sh` | Creates the log bucket if needed and sends every bucket's access log to it |
 
 All scripts use the AWS CLI and run from the Ubuntu server.
 

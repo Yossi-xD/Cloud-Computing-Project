@@ -15,6 +15,8 @@ for B in $ALL_BUCKETS; do
   aws s3api get-public-access-block --bucket "$B" --query PublicAccessBlockConfiguration
   echo "policy statements: $(aws s3api get-bucket-policy --bucket "$B" --query Policy --output text \
     | python3 -c 'import json,sys; print([s["Sid"] for s in json.load(sys.stdin)["Statement"]])')"
+  echo "access log: $(aws s3api get-bucket-logging --bucket "$B" \
+    --query 'LoggingEnabled.[TargetBucket,TargetPrefix]' --output text)"
 done
 
 echo
