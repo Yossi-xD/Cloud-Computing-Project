@@ -58,11 +58,9 @@ COURSE_AWS_ACCOUNT_ID=xxxxxxxxxxxx bash scripts/demo.sh --live
 
 Already granted by Yossi’s `06-scanner-user.sh`: Get/Delete on landing `incoming/*`, Put/Get on clean, Put/Tag on quarantine, Put on `log/scanner/*`.
 
-**Recommended extra (ask Yossi; not applied in this repo):**
-
-- `s3:DeleteObjectVersion` on landing `incoming/*` — delete the exact validated version
-
-Without it, `scan.sh` uses conditional delete (`--if-match` ETag) or versioned delete when allowed, and **never** falls back to an unconditional delete.
+Landing cleanup uses **conditional delete** only: `delete-object --if-match <ETag>` (no `VersionId`).  
+That creates a delete marker so older versions stay noncurrent and are not re-listed by `list-objects-v2`.  
+There is **no** unconditional delete and **no** VersionId-based delete (which would resurface an older version).
 
 ## Scanner (`scripts/scan.sh`)
 

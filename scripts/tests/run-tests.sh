@@ -165,6 +165,9 @@ run_scan
 assert_file "bad-json → quarantine" "$(obj "$QUARANTINE_BUCKET" "LAB-07/broken.json")"
 assert_grep "bad-json → reason tag" "reason" "$CASE_DIR/tags/$QUARANTINE_BUCKET/LAB-07/broken.json"
 assert_grep "bad-json → alert" "LAB-07" "$MOCK_ALERT_LOG"
+# Alert 5th column must be the exact primary quarantine object key
+assert_grep "bad-json → alert primary quar key" \
+  $'LAB-07\tincoming/LAB-07/broken.json\t.*\t.*\tLAB-07/broken.json' "$MOCK_ALERT_LOG"
 
 # ---------------------------------------------------------------------------
 scenario "invalid schema → Quarantine"
@@ -297,6 +300,20 @@ inject_error tag "$QUARANTINE_BUCKET" "LAB-07/tagfail.json" \
 run_scan
 assert_file "tag-fail → still landing" "$(obj "$LANDING_BUCKET" "incoming/LAB-07/tagfail.json")"
 assert_grep "tag-fail → message" "tagging failed" "$CASE_DIR/out/scan.out"
+# Tagging is part of successful quarantine finalize — do not claim success via alert
+[ ! -s "$MOCK_ALERT_LOG" ] && pass "tag-fail → no alert" || fail "tag-fail → no alert" "alert log not empty"
+
+scenario "quarantine put failure → leave landing; no success alert"
+setup_case quar_put_fail
+printf '{not-json' >"$CASE_DIR/sample.json"
+put_landing LAB-07 putfail.json "$CASE_DIR/sample.json" >/dev/null
+inject_error put "$QUARANTINE_BUCKET" "LAB-07/putfail.json" \
+  "An error occurred (AccessDenied) when calling the PutObject operation: Forbidden"
+run_scan
+assert_file "quar-put-fail → still landing" "$(obj "$LANDING_BUCKET" "incoming/LAB-07/putfail.json")"
+assert_no_file "quar-put-fail → not quarantined" "$(obj "$QUARANTINE_BUCKET" "LAB-07/putfail.json")"
+assert_grep "quar-put-fail → evidence write failed" "quarantine evidence write failed" "$CASE_DIR/out/scan.out"
+[ ! -s "$MOCK_ALERT_LOG" ] && pass "quar-put-fail → no alert" || fail "quar-put-fail → no alert" "alert log not empty"
 
 # ---------------------------------------------------------------------------
 scenario "email failure → still quarantined"
@@ -549,15 +566,27 @@ printf '{not-json-one' >"$CASE_DIR/a.json"
 put_landing LAB-07 same.json "$CASE_DIR/a.json" "etag-a" "ver-a" "2026-12-14T10:00:00.000Z" >/dev/null
 run_scan
 assert_file "quar1 → primary key" "$(obj "$QUARANTINE_BUCKET" "LAB-07/same.json")"
+assert_grep "quar1 → alert primary dest" \
+  $'LAB-07\tincoming/LAB-07/same.json\t.*\t.*\tLAB-07/same.json' "$MOCK_ALERT_LOG"
 # Second different source, same basename
 printf '{not-json-two-different' >"$CASE_DIR/b.json"
 put_landing LAB-07 same.json "$CASE_DIR/b.json" "etag-b" "ver-b" "2026-12-14T10:00:00.000Z" >/dev/null
+: >"$MOCK_ALERT_LOG"
 run_scan
 assert_file "quar2 → primary preserved" "$(obj "$QUARANTINE_BUCKET" "LAB-07/same.json")"
 assert_file "quar2 → alt evidence key" "$(obj "$QUARANTINE_BUCKET" "LAB-07/same.src-etag-b.json")"
 # Primary content still first fixture
 assert_grep "quar2 → primary not replaced" "not-json-one" "$(obj "$QUARANTINE_BUCKET" "LAB-07/same.json")"
 assert_grep "quar2 → alt has second" "not-json-two" "$(obj "$QUARANTINE_BUCKET" "LAB-07/same.src-etag-b.json")"
+# Alert must reference the alternate evidence key, not the primary basename path
+assert_grep "quar2 → alert alt dest" \
+  $'LAB-07\tincoming/LAB-07/same.json\t.*\t.*\tLAB-07/same.src-etag-b.json' "$MOCK_ALERT_LOG"
+# Must not claim the primary key for the second quarantine
+if grep -q $'\tLAB-07/same.json$' "$MOCK_ALERT_LOG"; then
+  fail "quar2 → alert must not use primary key" "found primary key in alert log"
+else
+  pass "quar2 → alert must not use primary key"
+fi
 
 scenario "conditional delete by ETag when VersionId absent"
 setup_case cond_delete_etag

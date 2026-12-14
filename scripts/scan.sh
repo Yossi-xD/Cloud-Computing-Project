@@ -818,8 +818,10 @@ finalize_quarantine() {
     return 1
   fi
 
+  # Alert only after evidence is stored; pass the exact quarantine object key
+  # (primary LAB/basename or alternate LAB/stem.src-<etag>.json).
   alert_status="sent"
-  if ! "$SEND_ALERT_CMD" "$lab" "$landing_key" "$human_reason" "$test_id" \
+  if ! "$SEND_ALERT_CMD" "$lab" "$landing_key" "$human_reason" "$test_id" "$dest_key" \
     >"$(diag alert.out)" 2>"$(diag alert.err)"; then
     alert_status="failed"
     echo "scan.sh: alert e-mail failed (file stays quarantined): $landing_key" >&2
