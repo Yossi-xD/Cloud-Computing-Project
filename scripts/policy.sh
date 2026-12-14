@@ -7,6 +7,7 @@
 # so no script can wipe out the rules of another one.
 #
 # Placeholders in policies/*.json: __ACCOUNT_ID__ __LANDING__ __CLEAN__ __QUARANTINE__ __LOG__
+#   __ADMIN_ARNS__ = the account root + every user in ADMIN_USERS, as quoted JSON strings
 
 POLICY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/policies"
 
@@ -25,8 +26,21 @@ bucket_of() {
   esac
 }
 
+# Refuse to run if the caller is not one of ADMIN_USERS: the read rules would lock them out.
+check_caller_is_admin() {
+  local me
+  me="$(aws sts get-caller-identity --query Arn --output text)"
+  for u in $ADMIN_USERS; do
+    [[ "$me" == *":user/$u" ]] && return 0
+  done
+  echo "STOP: you are $me, which is not in ADMIN_USERS ($ADMIN_USERS) in config.sh." >&2
+  echo "Add your IAM user name there first, or the bucket rules would lock you out." >&2
+  return 1
+}
+
 apply_bucket_policy() {
   local role="$1" bucket out
+  check_caller_is_admin || return 1
   bucket="$(bucket_of "$role")"
   out="/tmp/policy-$bucket.json"
 
@@ -45,6 +59,10 @@ statements = [{
 extra = os.path.join(os.environ["POLICY_DIR"], os.environ["ROLE"] + ".json")
 if os.path.exists(extra):
     text = open(extra).read()
+    acct = os.environ["ACCOUNT_ID"]
+    admins = [f"arn:aws:iam::{acct}:root"] + [
+        f"arn:aws:iam::{acct}:user/{u}" for u in os.environ.get("ADMIN_USERS", "").split()]
+    text = text.replace("__ADMIN_ARNS__", ", ".join(json.dumps(a) for a in admins))
     for key, val in {
         "__ACCOUNT_ID__": os.environ["ACCOUNT_ID"],
         "__LANDING__": os.environ["LANDING_BUCKET"],

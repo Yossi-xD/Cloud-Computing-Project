@@ -46,6 +46,7 @@ Everything runs in region `il-central-1` (Tel Aviv).
 | `scripts/policy.sh` | Builds each bucket's full policy: HTTPS only + the rules in `scripts/policies/<role>.json` |
 | `scripts/policies/log.json` | Lets S3 write access logs into the log bucket |
 | `scripts/policies/landing.json` | Landing bucket refuses any upload outside `incoming/<lab>/*.json` |
+| `scripts/policies/clean.json`, `quarantine.json` | Who may read, write and delete each bucket (admins = root + `ADMIN_USERS` in `config.sh`) |
 | `scripts/01-harden-buckets.sh` | Locks down all four buckets (public access, ACLs, versioning, encryption, HTTPS only) |
 | `scripts/02-check-buckets.sh` | Shows the hardening and access logging are in place, then tests one upload |
 | `scripts/03-access-logging.sh` | Creates the log bucket if needed and sends every bucket's access log to it |
@@ -53,6 +54,8 @@ Everything runs in region `il-central-1` (Tel Aviv).
 | `scripts/05-test-lab-users.sh` | Plays a lab and proves what it can and cannot do (PASS / FAIL per test) |
 | `scripts/06-scanner-user.sh` | IAM user `ccc-scanner` (profile `scanner`) for `scan.sh`: takes files from landing, writes clean / quarantine / log, can never delete stored data |
 | `scripts/07-test-scanner-user.sh` | Proves the scanner permissions: moves, tag, log, duplicate check, and the refused deletes (PASS / FAIL per test) |
+| `scripts/08-reader-users.sh` | Users `ccc-processing` (reads clean) and `ccc-security` (reads quarantine + logs), and the bucket rules for who may read, write and delete |
+| `scripts/09-test-reader-users.sh` | Proves the processing and security-admin permissions, and that the scanner still works (PASS / FAIL per test) |
 
 All scripts use the AWS CLI and run from the Ubuntu server.
 

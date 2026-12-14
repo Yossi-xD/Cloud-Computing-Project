@@ -14,3 +14,7 @@ export ALL_BUCKETS="$LANDING_BUCKET $CLEAN_BUCKET $QUARANTINE_BUCKET $LOGS_BUCKE
 
 # The labs that may upload. Each one gets an IAM user (lab-07, ...) and an AWS CLI profile of the same name.
 export LABS="LAB-07 LAB-12"
+
+# Human admins (IAM user names). Only they, the account root and the project's own users
+# may read the clean, quarantine and log buckets (see policies/*.json). Add Khairy's IAM user name here.
+export ADMIN_USERS="yossi-admin"
