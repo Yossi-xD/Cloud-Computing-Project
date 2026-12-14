@@ -40,6 +40,7 @@ Everything runs in region `il-central-1` (Tel Aviv).
 | --- | --- |
 | `מטלה מס 3 - קורס מחשוב ענן תשפז.pdf` | The assignment |
 | `CC Design Document.pdf` | Our design document |
+| `Task Plan - Assignment 3.pdf` | Who does what and when; Khairy's start steps and the `scan.sh` contract |
 | `diagrams/architecture.drawio` | Architecture diagram (diagrams.net source) |
 | `diagrams/protectingbloodtest.drawio.pdf`, `.png` | Architecture diagram, exported |
 | `scripts/config.sh` | Shared settings: region and bucket names |
