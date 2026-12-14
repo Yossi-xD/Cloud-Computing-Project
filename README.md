@@ -56,6 +56,8 @@ Everything runs in region `il-central-1` (Tel Aviv).
 | `scripts/07-test-scanner-user.sh` | Proves the scanner permissions: moves, tag, log, duplicate check, and the refused deletes (PASS / FAIL per test) |
 | `scripts/08-reader-users.sh` | Users `ccc-processing` (reads clean) and `ccc-security` (reads quarantine + logs), and the bucket rules for who may read, write and delete |
 | `scripts/09-test-reader-users.sh` | Proves the processing and security-admin permissions, and that the scanner still works (PASS / FAIL per test) |
+| `scripts/10-setup-alerts.sh` | Sets up e-mail alerts on ccc-server (msmtp), settings saved outside the repo, sends a test alert |
+| `scripts/send-alert.sh` | `send-alert.sh <lab_id> <landing key> <reason> [test_id]`: e-mails the security admin about a quarantined file (called by `scan.sh`) |
 
 All scripts use the AWS CLI and run from the Ubuntu server.
 
