@@ -1,70 +1,153 @@
 # Cloud Computing Project – Protecting blood test results
 
-Assignment 3 of the Cloud Computing course, Shenkar, 2026/27 (תשפ"ז).
+Assignment 3 of the Cloud Computing course, Shenkar, 2026/27 (תשפ"ז).  
 Yousef Yousef and Khairy Krayyem.
 
-An HMO (קופת חולים) receives blood test results from external labs and stores them in Amazon S3.
-The project secures the path from the moment a lab asks to send a result until the file is ready for processing:
+An HMO receives blood test results from external labs and stores them in Amazon S3.
+This project secures the path from lab upload until a file is ready for processing:
 
-- secure upload of results to the repository
-- detection and isolation of suspicious files, with an alert to the information security admin
+- secure upload into an isolated landing bucket
+- automated scanning on `ccc-server` (`scan.sh`)
+- isolation of suspicious files in quarantine, with an e-mail alert
 
-## How it works
+## Architecture (S3 + IAM only)
 
-The only AWS service is **Amazon S3**, with IAM controlling access to it.
-No file goes straight into the repository: every file lands in an isolated bucket and is checked first.
+```
+Lab (IAM lab-07 / lab-12)
+  │  HTTPS + metadata sha256=
+  ▼
+ccc-project-landing / incoming/<LAB>/*.json
+  │  scan.sh (cron, AWS_PROFILE=scanner)
+  ├─ pass  → ccc-project-clean / <LAB>/<test_id>.json
+  ├─ fail  → ccc-project-quarantine / <LAB>/<file>  (+ tag reason=…)
+  └─ log   → ccc-project-log / scanner/<date>/…
+                 + S3 server access logs under access-logs/
+```
 
-1. Each lab has its own IAM user and access key.
-2. The lab uploads its result over HTTPS, with the file's SHA-256 in the object metadata.
-3. The bucket and IAM policies allow it to write `*.json` files to `incoming/<lab_id>/` only.
-4. `scan.sh` runs from cron on the HMO's Ubuntu server (`ccc-server`) every minute and downloads new files.
-5. It checks each file: real file type (`file`), malware (ClamAV), schema and values (`jq`), SHA-256 (`sha256sum`), `lab_id` against the folder, duplicate `test_id`, and upload hours.
-6. A file that passes moves to the clean bucket (`aws s3 mv`).
-7. A file that fails moves to quarantine, with the reason in an object tag.
-8. The security admin gets an e-mail from the server.
-9. Every decision is written to the logs bucket, next to S3 server access logs.
+Region: `il-central-1`. All buckets: Block Public Access, SSE-S3, versioning, HTTPS only.
 
-| Bucket | Role |
+Diagram: `diagrams/protectingbloodtest.drawio.png`.
+
+## Critical: course vs corporate AWS isolation
+
+Khairy has AdministratorAccess on a **separate corporate AWS account (Xtram)**.  
+That account must **never** be used for this academic project.
+
+- Do not run project scripts against the default AWS profile.
+- Do not use corporate SSO / corporate keys for demos.
+- Live demo / integration runs **only** on the Ubuntu course VM (`ccc-server`) after verifying the lecturer’s course account id.
+- Default for developers: **mocked** tests and `scripts/demo.sh` (no real AWS).
+
+```bash
+# Refuse live demo unless the course account is explicit and matches STS:
+COURSE_AWS_ACCOUNT_ID=xxxxxxxxxxxx bash scripts/demo.sh --live
+```
+
+## AWS profiles (course account)
+
+| Profile | IAM user | Role |
+| --- | --- | --- |
+| `lab-07` / `lab-12` | lab IAM users | Upload `*.json` to own `incoming/<LAB>/` only |
+| `scanner` | `ccc-scanner` | List/get/delete landing; put clean/quarantine/log |
+| `processing` | `ccc-processing` | Read clean |
+| `security` | `ccc-security` | Read quarantine + logs |
+
+`scan.sh` always uses `AWS_PROFILE=scanner` (never admin, never default).
+
+### Permissions the scanner expects
+
+Already granted by Yossi’s `06-scanner-user.sh`: Get/Delete on landing `incoming/*`, Put/Get on clean, Put/Tag on quarantine, Put on `log/scanner/*`.
+
+**Recommended extra (ask Yossi; not applied in this repo):**
+
+- `s3:DeleteObjectVersion` on landing `incoming/*` — delete the exact validated version
+
+Without it, `scan.sh` uses conditional delete (`--if-match` ETag) or versioned delete when allowed, and **never** falls back to an unconditional delete.
+
+## Scanner (`scripts/scan.sh`)
+
+```bash
+# On ccc-server (course account profiles already configured):
+export AWS_PROFILE=scanner
+export COURSE_AWS_ACCOUNT_ID=xxxxxxxxxxxx   # lecturer course account only
+./scripts/scan.sh
+```
+
+`copy-object --if-none-match "*"` (quarantine oversized path) is supported by the course VM’s **AWS CLI v2.43.7** ([CLI reference](https://docs.aws.amazon.com/cli/latest/reference/s3api/copy-object.html)).
+
+Checks (design §3.2): size (remote then local), file type, ClamAV, formula injection, JSON schema/values, SHA-256 vs metadata, `lab_id` vs prefix, upload hours from **S3 LastModified**, duplicate `test_id`.
+
+Configurable demonstration thresholds: `scripts/scan-policy.sh` (`SCAN_MAX_BYTES`, `SCAN_HOURS_*`, analyte ranges).
+
+### Cron (internal lock only)
+
+`scan.sh` already locks with `flock` / mkdir. **Do not** wrap cron in another `flock`:
+
+```cron
+* * * * * COURSE_AWS_ACCOUNT_ID=xxxxxxxxxxxx \
+    /home/ubuntu/Cloud-Computing-Project/scripts/scan.sh >>/home/ubuntu/scan.log 2>&1
+```
+
+`scan.sh` refuses to run against real AWS unless `COURSE_AWS_ACCOUNT_ID` matches `sts` for `AWS_PROFILE=scanner`.
+
+### E-mail alerts
+
+Once on `ccc-server` (secrets stay **outside** Git):
+
+```bash
+./scripts/10-setup-alerts.sh
+# writes ~/.config/ccc/alert.conf and ~/.msmtprc (chmod 600)
+```
+
+`send-alert.sh` requires those files. Quarantine still succeeds if mail fails.
+
+## Local verification (no AWS)
+
+```bash
+bash scripts/tests/run-tests.sh   # scanner unit/regression tests (mocked)
+bash scripts/demo.sh              # end-to-end demo (mocked, default)
+bash scripts/demo.sh --mock       # same
+```
+
+These **do not** prove course-account integration.
+
+## Demonstration fixtures (`demo/`)
+
+See `demo/README.md`. Static synthetic JSON under `demo/fixtures/`.  
+EICAR and oversized files are **generated** into `demo/generated/` (gitignored).
+
+| # | Scenario | Expected |
+| --- | --- | --- |
+| 1 | Valid JSON | Clean |
+| 2 | EICAR (generated) | Quarantine `clamav` |
+| 3 | Exe disguised as `.json` | Quarantine `bad-filetype` |
+| 4 | Formula injection | Quarantine `formula-injection` |
+| 5 | Wrong `lab_id` | Quarantine `lab-id-mismatch` |
+| 6 | Duplicate `test_id` | First Clean, second Quarantine `duplicate-test-id` |
+| 7 | Impossible value | Quarantine `impossible-value` |
+| 8 | Broken JSON | Quarantine `bad-json` |
+| 9 | SHA-256 mismatch | Quarantine `sha256-mismatch` (wrong metadata at upload) |
+| 10 | Outside hours | Unit-tested via mocked `LastModified`; live needs real off-hours upload |
+| 11 | Bad schema | Quarantine `bad-schema` |
+| 12 | Oversized | Quarantine `file-too-large` |
+| — | Cross-lab / HTTP | AccessDenied — Yossi `05-test-lab-users.sh` (run on course VM only) |
+
+## Repository layout (selected)
+
+| Path | Purpose |
 | --- | --- |
-| `ccc-project-landing` | Isolated waiting area. Labs write here, only the scanner reads |
-| `ccc-project-clean` | The repository, `<lab_id>/<test_id>.json`. Processing apps read only |
-| `ccc-project-quarantine` | Suspicious files. Only the security admin reads |
-| `ccc-project-log` | S3 access logs and the scanner's decision log |
+| `scripts/01`–`13`, `policy.sh`, `policies/` | Yossi — infrastructure (do not change for scanner work) |
+| `scripts/config.sh` | Shared bucket/region names |
+| `scripts/scan.sh` / `scan-policy.sh` | Khairy — scanner |
+| `scripts/demo.sh` | Khairy — demo runner |
+| `scripts/tests/` | Mocked automated tests |
+| `demo/fixtures/` | Synthetic demo JSON |
+| `CC Design Document.pdf` / assignment PDFs | Submitted docs (immutable for this phase) |
 
-All buckets: Block Public Access, ACLs disabled, SSE-S3 (AES-256) encryption, versioning, HTTPS only.
-Everything runs in region `il-central-1` (Tel Aviv).
+## Configuration assumptions (need team agreement)
 
-## Files
-
-| File | What it is |
-| --- | --- |
-| `מטלה מס 3 - קורס מחשוב ענן תשפז.pdf` | The assignment |
-| `CC Design Document.pdf` | Our design document |
-| `Task Plan - Assignment 3.pdf` | Who does what and when; Khairy's start steps and the `scan.sh` contract |
-| `diagrams/architecture.drawio` | Architecture diagram (diagrams.net source) |
-| `diagrams/protectingbloodtest.drawio.pdf`, `.png` | Architecture diagram, exported |
-| `scripts/config.sh` | Shared settings: region and bucket names |
-| `scripts/policy.sh` | Builds each bucket's full policy: HTTPS only + the rules in `scripts/policies/<role>.json` |
-| `scripts/policies/log.json` | Lets S3 write access logs into the log bucket |
-| `scripts/policies/landing.json` | Landing bucket refuses any upload outside `incoming/<lab>/*.json` |
-| `scripts/policies/clean.json`, `quarantine.json` | Who may read, write and delete each bucket (admins = root + `ADMIN_USERS` in `config.sh`) |
-| `scripts/01-harden-buckets.sh` | Locks down all four buckets (public access, ACLs, versioning, encryption, HTTPS only) |
-| `scripts/02-check-buckets.sh` | Shows the hardening and access logging are in place, then tests one upload |
-| `scripts/03-access-logging.sh` | Creates the log bucket if needed and sends every bucket's access log to it |
-| `scripts/04-lab-users.sh` | One IAM user per lab: may only upload `*.json` to `incoming/<its lab>/`; saves its key as a CLI profile |
-| `scripts/05-test-lab-users.sh` | Plays a lab and proves what it can and cannot do (PASS / FAIL per test) |
-| `scripts/06-scanner-user.sh` | IAM user `ccc-scanner` (profile `scanner`) for `scan.sh`: takes files from landing, writes clean / quarantine / log, can never delete stored data |
-| `scripts/07-test-scanner-user.sh` | Proves the scanner permissions: moves, tag, log, duplicate check, and the refused deletes (PASS / FAIL per test) |
-| `scripts/08-reader-users.sh` | Users `ccc-processing` (reads clean) and `ccc-security` (reads quarantine + logs), and the bucket rules for who may read, write and delete |
-| `scripts/09-test-reader-users.sh` | Proves the processing and security-admin permissions, and that the scanner still works (PASS / FAIL per test) |
-| `scripts/10-setup-alerts.sh` | Sets up e-mail alerts on ccc-server (msmtp), settings saved outside the repo, sends a test alert |
-| `scripts/send-alert.sh` | `send-alert.sh <lab_id> <landing key> <reason> [test_id]`: e-mails the security admin about a quarantined file (called by `scan.sh`) |
-| `scripts/11-budget.sh` | Zero-spend budget: e-mail as soon as the account spends anything (protects the course account) |
-| `scripts/12-landing-retention.sh` | Lifecycle rule: the copy that versioning keeps in landing after a file is moved is deleted after 1 day |
-| `scripts/13-cleanup-test-data.sh` | Shows, then with `--yes` removes, every version of the test files (never the access logs) |
-
-All scripts use the AWS CLI and run from the Ubuntu server.
+Documented in `scan-policy.sh`: max size 1 MiB; hours 06:00–22:00 `Asia/Jerusalem`; CBC value ranges for HGB/WBC/PLT/RBC/HCT.
 
 ## Deadlines
 
-Design document 13/12/2026 · submission and presentation 20/12/2026.
+Design 13/12/2026 · Early Bird implementation 17/12/2026 · Presentation 20/12/2026.

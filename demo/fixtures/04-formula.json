@@ -1,0 +1,10 @@
+{
+  "test_id": "T-DEMO-FORMULA",
+  "lab_id": "LAB-07",
+  "patient_id": "P-SYN-10004",
+  "test_type": "CBC",
+  "sampled_at": "2026-12-14T10:15:00Z",
+  "results": [
+    { "code": "HGB", "value": 13.4, "unit": "=HYPERLINK(\"http://example.invalid\",\"x\")" }
+  ]
+}

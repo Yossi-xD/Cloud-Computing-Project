@@ -1,0 +1,10 @@
+{
+  "test_id": "T-DEMO-WRONG-LAB",
+  "lab_id": "LAB-12",
+  "patient_id": "P-SYN-10005",
+  "test_type": "CBC",
+  "sampled_at": "2026-12-14T10:15:00Z",
+  "results": [
+    { "code": "HGB", "value": 13.4, "unit": "g/dL" }
+  ]
+}
