@@ -58,6 +58,9 @@ Everything runs in region `il-central-1` (Tel Aviv).
 | `scripts/09-test-reader-users.sh` | Proves the processing and security-admin permissions, and that the scanner still works (PASS / FAIL per test) |
 | `scripts/10-setup-alerts.sh` | Sets up e-mail alerts on ccc-server (msmtp), settings saved outside the repo, sends a test alert |
 | `scripts/send-alert.sh` | `send-alert.sh <lab_id> <landing key> <reason> [test_id]`: e-mails the security admin about a quarantined file (called by `scan.sh`) |
+| `scripts/11-budget.sh` | Zero-spend budget: e-mail as soon as the account spends anything (protects the course account) |
+| `scripts/12-landing-retention.sh` | Lifecycle rule: the copy that versioning keeps in landing after a file is moved is deleted after 1 day |
+| `scripts/13-cleanup-test-data.sh` | Shows, then with `--yes` removes, every version of the test files (never the access logs) |
 
 All scripts use the AWS CLI and run from the Ubuntu server.
 
