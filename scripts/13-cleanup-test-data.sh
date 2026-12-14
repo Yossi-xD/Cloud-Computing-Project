@@ -1,36 +1,51 @@
 #!/usr/bin/env bash
-# Step 13: remove the files our permission tests left behind, so the demo starts empty.
-# Only removes test files:  T-<digits>.json, T-<digits>-ok/-bad/-http.json, T-0001.json,
-# and scanner/test-*.log in the log bucket. Every version is removed (not only hidden).
+# Step 13: remove the files our tests and demo runs left behind, so the demo starts empty.
+# Only removes test files (every version, not only hidden):
+#   - permission tests (05, 07, 09, 02):  T-<digits>.json, T-<digits>-ok/-bad/-http.json
+#   - Khairy's demo.sh runs:              T-R<14 digits>-<pid>-<scenario>[...].json
+#   - decision logs of those tests:       scanner/test-*.log, scanner/<date>/...T-...log
 # S3 access logs (access-logs/) are evidence and are never touched.
 #
-#   ./13-cleanup-test-data.sh        -> only shows what would be removed
-#   ./13-cleanup-test-data.sh --yes  -> removes it (admin only: the bucket rules allow no one else)
+#   ./13-cleanup-test-data.sh                      -> only shows what would be removed
+#   ./13-cleanup-test-data.sh --yes                -> removes it (admin only: the bucket rules allow no one else)
+#   add --all-scanner-logs                         -> also every decision log under scanner/
+#       (a broken file has no test_id, so its log is named ...-unknown-...; use this just before the demo)
 set -euo pipefail
 cd "$(dirname "$0")"
 source ./config.sh
 
-DO_IT="${1:-}"
+DO_IT=""
+ALL_LOGS=0
+for ARG in "$@"; do
+  case "$ARG" in
+    --yes) DO_IT="--yes" ;;
+    --all-scanner-logs) ALL_LOGS=1 ;;
+    *) echo "usage: $0 [--yes] [--all-scanner-logs]" >&2; exit 1 ;;
+  esac
+done
+export ALL_LOGS
 TOTAL=0
 
 for B in $LANDING_BUCKET $CLEAN_BUCKET $QUARANTINE_BUCKET $LOGS_BUCKET; do
   aws s3api list-object-versions --bucket "$B" --output json > /tmp/versions-$B.json
   python3 - "/tmp/versions-$B.json" > /tmp/delete-$B.txt <<'PY'
-import json, re, sys
+import json, os, re, sys
 d = json.load(open(sys.argv[1]))
-test_file = re.compile(r"(^|/)T-\d+(-ok|-bad|-http)?\.json$")
-test_log = re.compile(r"^scanner/test-.*\.log$")
+test_file = re.compile(r"(^|/)T-(\d+(-ok|-bad|-http)?|R\d{14}-\d+-[A-Za-z0-9._-]+)\.json$")
+test_log = re.compile(r"^scanner/(test-.*|.*-T-(\d+|R\d{14}-\d+)[-.].*)\.log$")
+all_logs = os.environ.get("ALL_LOGS") == "1"
 for item in d.get("Versions", []) + d.get("DeleteMarkers", []):
     k = item["Key"]
     if k.startswith("access-logs/"):
         continue
-    if test_file.search(k) or test_log.match(k):
+    if test_file.search(k) or test_log.match(k) or (all_logs and k.startswith("scanner/")):
         print(k + "\t" + item["VersionId"])
 PY
   N=$(wc -l < /tmp/delete-$B.txt)
   TOTAL=$((TOTAL+N))
   echo "=== $B: $N test versions"
-  cut -f1 /tmp/delete-$B.txt | sort | uniq -c | sed 's/^/   /'
+  cut -f1 /tmp/delete-$B.txt | sort | uniq -c | sed 's/^/   /' | head -25
+  if [ "$(cut -f1 /tmp/delete-$B.txt | sort -u | wc -l)" -gt 25 ]; then echo "   ..."; fi
 
   if [ "$DO_IT" = "--yes" ] && [ "$N" -gt 0 ]; then
     # delete-objects takes up to 1000 versions per call
@@ -53,5 +68,5 @@ echo
 if [ "$DO_IT" = "--yes" ]; then
   echo "Done: $TOTAL test versions removed."
 else
-  echo "Nothing removed. Run with --yes to remove these $TOTAL versions."
+  echo "Nothing removed. Run with --yes to remove these $TOTAL versions (add --all-scanner-logs for every decision log)."
 fi
