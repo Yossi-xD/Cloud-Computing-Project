@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Mock clamscan. Behaviour via MOCK_CLAM_MODE:
+#   clean   (default) exit 0
+#   infect  exit 1 (malware found)
+#   error   exit 2 (engine failure)
+set -euo pipefail
+mode="${MOCK_CLAM_MODE:-clean}"
+target="${!#}"
+case "$mode" in
+  infect)
+    echo "$target: Eicar-Test-Signature FOUND"
+    exit 1
+    ;;
+  error)
+    echo "ERROR: mock clamav engine failure" >&2
+    exit 2
+    ;;
+  *)
+    echo "$target: OK"
+    exit 0
+    ;;
+esac

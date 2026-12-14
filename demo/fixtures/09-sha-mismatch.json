@@ -1,0 +1,10 @@
+{
+  "test_id": "T-DEMO-SHA",
+  "lab_id": "LAB-07",
+  "patient_id": "P-SYN-10009",
+  "test_type": "CBC",
+  "sampled_at": "2026-12-14T10:15:00Z",
+  "results": [
+    { "code": "HGB", "value": 12.2, "unit": "g/dL" }
+  ]
+}
