@@ -30,7 +30,7 @@ Synthetic blood-test fixtures for Assignment 3. **No real medical data. No real 
 | SHA-256 mismatch | `demo.sh` uploads `09-sha-mismatch.json` with intentional wrong `--metadata sha256=` |
 | Outside hours | **Mocked** in `scripts/tests` via `LastModified`. Live demo needs an upload whose S3 `LastModified` falls outside `SCAN_HOURS_*` (do not fake by editing local clocks in demo.sh) |
 | Cross-lab upload (legacy #2) | **Unsupported** under single-user course infrastructure — reported as SKIP, not faked as AccessDenied |
-| Non-HTTPS upload (legacy #3) | Validated by `demo.sh` with `--endpoint-url http://… --no-sign-request` (no credentials sent over HTTP); expect AccessDenied (`DenyNonHTTPS`) |
+| Non-HTTPS upload (legacy #3) | Validated by `demo.sh` with a signed upload to `--endpoint-url http://…` (SigV4 sends no secret key); expect AccessDenied (`DenyNonHTTPS`) |
 Decision logs use the prefix `scanner/<YYYY-MM-DD>/…` under `a2g2-ccc-project-log`.  
 Demo test IDs are unique per run (`T-<run_id>-…`) so leftover objects from prior demos do not collide.
 

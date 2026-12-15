@@ -575,17 +575,17 @@ case "$LOGS_BUCKET" in
 esac
 assert_grep "harden → DenyNonHTTPS" "DenyNonHTTPS" "$SCRIPTS_DIR/01-harden-buckets.sh"
 assert_grep "harden → landing JSON path" "incoming/\\*/\\*\\.json" "$SCRIPTS_DIR/01-harden-buckets.sh"
+assert_grep "harden → DenyDelete on clean/quarantine/log" "DenyDelete" "$SCRIPTS_DIR/01-harden-buckets.sh"
 
 scenario "HTTP upload rejected (legacy demo scenario 3 / DenyNonHTTPS)"
 setup_case http_denied
 valid_json "T-HTTP01" >"$CASE_DIR/sample.json"
 set +e
-# Unsigned on purpose: mirrors demo.sh so credentials are never sent over HTTP.
+# Signed, like demo.sh: only a signed request proves DenyNonHTTPS (anonymous uploads fail anyway).
 "$MOCKS/aws" s3 cp "$CASE_DIR/sample.json" \
   "s3://$LANDING_BUCKET/incoming/LAB-07/T-HTTP01.json" \
   --metadata "sha256=$(sha256sum "$CASE_DIR/sample.json" | awk '{print $1}')" \
-  --endpoint-url "http://s3.$AWS_REGION.amazonaws.com" \
-  --no-sign-request >"$CASE_DIR/out/http.out" 2>&1
+  --endpoint-url "http://s3.$AWS_REGION.amazonaws.com" >"$CASE_DIR/out/http.out" 2>&1
 http_rc=$?
 set -e
 [ "$http_rc" -ne 0 ] && pass "http → non-zero exit" || fail "http → non-zero exit" "rc=$http_rc"

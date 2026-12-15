@@ -714,8 +714,8 @@ finalize_clean() {
 
 # Quarantine write that never blindly overwrites another source's evidence.
 # Contract path: <LAB>/<basename>. If that key already exists (If-None-Match *),
-# store under <LAB>/<stem>.src-<etag>.json instead. Bucket versioning (Yossi)
-# still keeps prior versions when the same key is reused on a true retry.
+# store under <LAB>/<stem>.src-<etag>.json instead. (The course account has no
+# versioning, so If-None-Match is what keeps the first evidence file.)
 # Oversized objects may use server-side copy (no local body) to the chosen key.
 put_quarantine_evidence() {
   # sets QUAR_DEST_KEY; uses SRC_ETAG/SRC_VERSION; args: local_path|SERVER_COPY landing_key lab

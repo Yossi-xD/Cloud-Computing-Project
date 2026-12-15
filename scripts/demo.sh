@@ -315,8 +315,9 @@ skip "02 cross-lab upload" \
   "unsupported under single-user course infrastructure (no separate lab IAM users)"
 
 # 3 = plain HTTP upload must be denied by bucket policy (DenyNonHTTPS in 01-harden-buckets.sh).
-# Never send signed course credentials / session tokens over cleartext HTTP:
-# use --no-sign-request so the probe carries no Authorization header.
+# The probe is SIGNED on purpose: an unsigned (anonymous) upload is refused by S3 anyway,
+# so only a signed request shows that DenyNonHTTPS is what blocks it. SigV4 never sends the
+# secret key, only the access key id and a one-request signature, so no secret crosses HTTP.
 HTTP_FILE="$WORK/http-probe.json"
 cp "$F_VALID" "$HTTP_FILE"
 HTTP_KEY="incoming/$DEMO_LAB/T-${RUN_ID}-HTTP.json"
@@ -325,21 +326,19 @@ if [ "$MODE" = "mock" ]; then
   set +e
   "$AWS_CMD" s3 cp "$HTTP_FILE" "s3://$LANDING_BUCKET/$HTTP_KEY" \
     --metadata "sha256=$(sha256sum "$HTTP_FILE" | awk '{print $1}')" \
-    --endpoint-url "http://s3.$AWS_REGION.amazonaws.com" \
-    --no-sign-request >"$HTTP_OUT" 2>&1
+    --endpoint-url "http://s3.$AWS_REGION.amazonaws.com" >"$HTTP_OUT" 2>&1
   http_rc=$?
   set -e
 else
   set +e
   aws s3 cp "$HTTP_FILE" "s3://$LANDING_BUCKET/$HTTP_KEY" \
     --metadata "sha256=$(sha256sum "$HTTP_FILE" | awk '{print $1}')" \
-    --endpoint-url "http://s3.$AWS_REGION.amazonaws.com" \
-    --no-sign-request >"$HTTP_OUT" 2>&1
+    --endpoint-url "http://s3.$AWS_REGION.amazonaws.com" >"$HTTP_OUT" 2>&1
   http_rc=$?
   set -e
 fi
 if [ "$http_rc" -ne 0 ] && grep -qE 'AccessDenied|Forbidden|403' "$HTTP_OUT"; then
-  pass "03 HTTP upload rejection → AccessDenied (unsigned probe; no credentials on wire)"
+  pass "03 HTTP upload rejection → AccessDenied (signed request; refused by DenyNonHTTPS)"
 elif [ "$http_rc" -eq 0 ]; then
   fail "03 HTTP upload rejection" "upload succeeded over HTTP (policy not enforced)"
 else

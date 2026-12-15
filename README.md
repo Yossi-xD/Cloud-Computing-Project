@@ -133,7 +133,7 @@ EICAR and oversized files are **generated** into `demo/generated/` (gitignored).
 | --- | --- | --- |
 | 1 | Own-folder HTTPS upload | Covered by scanner scenarios (course profile) |
 | 2 | Cross-lab folder upload | **Unsupported** — single course IAM user; not faked as AccessDenied |
-| 3 | Plain HTTP upload | **Validated** — unsigned `--no-sign-request` probe over `http://` (no course credentials on the wire); expect AccessDenied from `DenyNonHTTPS` |
+| 3 | Plain HTTP upload | **Validated** — signed upload over `http://` (SigV4 sends no secret key); expect AccessDenied from `DenyNonHTTPS`. Signed on purpose: an unsigned upload is refused anyway and would prove nothing |
 
 ## Repository layout (selected)
 
