@@ -49,5 +49,10 @@ echo "=== try to set an ACL on it (expect AccessControlListNotSupported = ACLs a
 if OUT="$(aws s3api put-object-acl --bucket "$LANDING_BUCKET" --key "$K" --acl private 2>&1)"; then
   echo "WARNING: the ACL was accepted, so ACLs are NOT disabled on $LANDING_BUCKET"
 else
-  echo "$OUT" | grep -oE '\([A-Za-z]+\)' | head -1
+  CODE="$(echo "$OUT" | grep -oE '\([A-Za-z]+\)' | head -1)"
+  echo "$CODE"
+  if [ "$CODE" = "(AccessDenied)" ]; then
+    # The course user may not touch ACLs at all, so this cannot tell whether ACLs are off.
+    echo "-> no ACL can be set by this user; public ACLs are also refused by the public access block above"
+  fi
 fi
