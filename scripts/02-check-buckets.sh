@@ -39,3 +39,15 @@ cat > /tmp/T-0001.json <<'EOF'
 EOF
 aws s3 cp /tmp/T-0001.json "s3://$LANDING_BUCKET/incoming/LAB-07/T-0001.json"
 aws s3 ls "s3://$LANDING_BUCKET" --recursive
+
+# Object-level proof of encryption and ACLs-off (the course user may not read the bucket settings)
+K="incoming/LAB-07/T-0001.json"
+echo
+echo "=== encryption of the uploaded object (expect AES256) ==="
+aws s3api head-object --bucket "$LANDING_BUCKET" --key "$K" --query ServerSideEncryption --output text
+echo "=== try to set an ACL on it (expect AccessControlListNotSupported = ACLs are off) ==="
+if OUT="$(aws s3api put-object-acl --bucket "$LANDING_BUCKET" --key "$K" --acl private 2>&1)"; then
+  echo "WARNING: the ACL was accepted, so ACLs are NOT disabled on $LANDING_BUCKET"
+else
+  echo "$OUT" | grep -oE '\([A-Za-z]+\)' | head -1
+fi

@@ -27,7 +27,7 @@ aws s3api put-bucket-lifecycle-configuration --bucket "$LANDING_BUCKET" --lifecy
     "Expiration": { "ExpiredObjectDeleteMarker": true },
     "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 1 }
   }]
-}'
+}' >/dev/null
 
 echo "lifecycle on $LANDING_BUCKET:"
 aws s3api get-bucket-lifecycle-configuration --bucket "$LANDING_BUCKET" \
