@@ -57,7 +57,7 @@ require_course_account() {
   fi
   if [ -z "${COURSE_AWS_ACCOUNT_ID:-}" ]; then
     echo "scan.sh: STOP — COURSE_AWS_ACCOUNT_ID is not set. Refusing real AWS." >&2
-    echo "Set the lecturer course account id (never a corporate account)." >&2
+    echo "Set the lecturer course account id (authorized course account only)." >&2
     exit 1
   fi
   if ! [[ "$COURSE_AWS_ACCOUNT_ID" =~ ^[0-9]{12}$ ]]; then

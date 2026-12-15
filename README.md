@@ -28,13 +28,12 @@ Region: `il-central-1`. All buckets: Block Public Access, SSE-S3, versioning, HT
 
 Diagram: `diagrams/protectingbloodtest.drawio.png`.
 
-## Critical: course vs corporate AWS isolation
+## Critical: course-account isolation
 
-Khairy has AdministratorAccess on a **separate corporate AWS account (Xtram)**.  
-That account must **never** be used for this academic project.
+The account verification mechanism prevents accidental execution against unauthorized AWS accounts.
 
 - Do not run project scripts against the default AWS profile.
-- Do not use corporate SSO / corporate keys for demos.
+- Use only the course IAM profiles documented below (`lab-07`, `scanner`, `security`, …).
 - Live demo / integration runs **only** on the Ubuntu course VM (`ccc-server`) after verifying the lecturer’s course account id.
 - Default for developers: **mocked** tests and `scripts/demo.sh` (no real AWS).
 
