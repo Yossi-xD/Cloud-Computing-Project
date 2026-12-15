@@ -6,6 +6,9 @@
 #   V3  man-in-the-middle    -> HTTPS only (aws:SecureTransport)
 #   V2  lab writes elsewhere -> uploads only to incoming/<lab>/*.json
 #   V7  open bucket          -> block all public access; AES-256 encryption (on by AWS default for new buckets)
+#   V8  insider deletes      -> nobody may delete from clean, quarantine or log (only scan.sh deletes, from landing)
+#
+# The course account allows only S3: access is controlled by bucket policies (no IAM users).
 set -euo pipefail
 cd "$(dirname "$0")"
 source ./config.sh
@@ -37,9 +40,19 @@ for B in $ALL_BUCKETS; do
       \"Sid\": \"DenyUploadOutsideIncomingJson\", \"Effect\": \"Deny\", \"Principal\": \"*\",
       \"Action\": \"s3:PutObject\", \"NotResource\": \"arn:aws:s3:::$B/incoming/*/*.json\"
     }"
+  else
+    # Clean, quarantine, log: results, evidence and the decision log are never deleted
+    STATEMENTS="$STATEMENTS, {
+      \"Sid\": \"DenyDelete\", \"Effect\": \"Deny\", \"Principal\": \"*\",
+      \"Action\": [\"s3:DeleteObject\", \"s3:DeleteObjectVersion\"], \"Resource\": \"arn:aws:s3:::$B/*\"
+    }"
   fi
   aws s3api put-bucket-policy --bucket "$B" \
     --policy "{\"Version\": \"2012-10-17\", \"Statement\": [$STATEMENTS]}"
 
-  echo "done: public access blocked, HTTPS only$([ "$B" = "$LANDING_BUCKET" ] && echo ', uploads only to incoming/<lab>/*.json')"
+  if [ "$B" = "$LANDING_BUCKET" ]; then
+    echo "done: public access blocked, HTTPS only, uploads only to incoming/<lab>/*.json"
+  else
+    echo "done: public access blocked, HTTPS only, no deletes"
+  fi
 done

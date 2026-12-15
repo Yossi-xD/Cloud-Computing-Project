@@ -139,7 +139,7 @@ EICAR and oversized files are **generated** into `demo/generated/` (gitignored).
 
 | Path | Purpose |
 | --- | --- |
-| `scripts/01-harden-buckets.sh` | Yossi — creates the four `a2g2-ccc-project-*` buckets: block public access, HTTPS-only policy; landing accepts uploads only to `incoming/<lab>/*.json` |
+| `scripts/01-harden-buckets.sh` | Yossi — creates the four `a2g2-ccc-project-*` buckets: block public access, HTTPS-only bucket policy; landing accepts uploads only to `incoming/<lab>/*.json`; clean, quarantine and log refuse every delete |
 | `scripts/02-check-buckets.sh` | Yossi — shows the lock-down of each bucket, uploads one test file and shows it is stored encrypted (AES256) |
 | `scripts/10-setup-alerts.sh` | Yossi — sets up e-mail alerts on ccc-server (msmtp); settings saved outside the repo; sends a test alert |
 | `scripts/send-alert.sh` | Yossi — `send-alert.sh <lab_id> <landing key> <reason> [test_id] [quarantine_key]`: e-mails the security admin (called by `scan.sh`) |

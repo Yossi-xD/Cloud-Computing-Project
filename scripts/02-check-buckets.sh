@@ -40,3 +40,13 @@ echo "encryption at rest: $(aws s3api head-object --bucket "$LANDING_BUCKET" --k
 # Remove the test file, so the scanner does not pick it up
 aws s3 rm "s3://$LANDING_BUCKET/$K" >/dev/null
 echo "test file removed"
+
+# Nobody may delete from clean: try it on a key that does not exist (nothing is at risk).
+# The bucket policy is checked first, so the answer is AccessDenied, not "deleted".
+echo
+echo "=== delete from $CLEAN_BUCKET (expect AccessDenied) ==="
+if OUT="$(aws s3api delete-object --bucket "$CLEAN_BUCKET" --key "LAB-07/delete-probe.json" 2>&1)"; then
+  echo "WARNING: the delete was accepted, so the DenyDelete rule is NOT in place"
+else
+  echo "$OUT" | grep -oE '\([A-Za-z]+\)' | head -1
+fi
