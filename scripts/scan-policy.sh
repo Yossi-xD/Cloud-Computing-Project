@@ -40,7 +40,8 @@
 # Set to 1 in unit tests to skip locking.
 : "${SCAN_SKIP_LOCK:=0}"
 
-# Course AWS account id (12 digits). Required for real AWS / cron. Never a corporate account.
+# Course AWS account id (12 digits). Required for real AWS / cron.
+# Prevents accidental execution against unauthorized AWS accounts.
 : "${COURSE_AWS_ACCOUNT_ID:=}"
 
 # Set to 1 in local mocked tests so scan.sh skips STS (stays fully offline).

@@ -9,7 +9,8 @@
 #   COURSE_AWS_ACCOUNT_ID=123456789012 \
 #     bash scripts/demo.sh --live         # Ubuntu course VM only
 #
-# Never uses the default AWS profile. Never targets a corporate (Xtram) account.
+# Never uses the default AWS profile. The account verification mechanism
+# prevents accidental execution against unauthorized AWS accounts.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -59,7 +60,7 @@ fail() { echo "FAIL  $1 — $2"; FAILED=$((FAILED + 1)); }
 verify_course_account() {
   if [ -z "$COURSE_AWS_ACCOUNT_ID" ]; then
     echo "STOP: COURSE_AWS_ACCOUNT_ID is not set. Refusing live mode." >&2
-    echo "This protects the separate corporate AWS account from accidental use." >&2
+    echo "The account verification mechanism prevents accidental execution against unauthorized AWS accounts." >&2
     exit 1
   fi
   if ! [[ "$COURSE_AWS_ACCOUNT_ID" =~ ^[0-9]{12}$ ]]; then
@@ -75,7 +76,7 @@ verify_course_account() {
     fi
     if [ "$acct_p" != "$COURSE_AWS_ACCOUNT_ID" ]; then
       echo "STOP: account mismatch. profile=$p account=$acct_p expected=$COURSE_AWS_ACCOUNT_ID" >&2
-      echo "Aborting to avoid using a non-course (e.g. corporate) AWS account." >&2
+      echo "Aborting to avoid using an unauthorized (non-course) AWS account." >&2
       exit 1
     fi
   done

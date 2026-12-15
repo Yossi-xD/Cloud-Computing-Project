@@ -30,7 +30,7 @@ Synthetic blood-test fixtures for Assignment 3. **No real medical data. No real 
 | SHA-256 mismatch | `demo.sh` uploads `09-sha-mismatch.json` with intentional wrong `--metadata sha256=` |
 | Outside hours | **Mocked** in `scripts/tests` via `LastModified`. Live demo needs an upload whose S3 `LastModified` falls outside `SCAN_HOURS_*` (do not fake by editing local clocks in demo.sh) |
 | Cross-lab upload | Permission test (Yossi `05-test-lab-users.sh`) — AccessDenied; not a scanner quarantine |
-| Non-HTTPS upload | Same — AccessDenied at S3 policy; documented in demo plan, not executed against corporate AWS |
+| Non-HTTPS upload | Same — AccessDenied at S3 policy; documented in demo plan; live checks only on the course account |
 
 Run locally (mocked, default):
 
