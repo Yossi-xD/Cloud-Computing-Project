@@ -152,12 +152,8 @@ case "$cmd" in
         src_etag="$(printf '%s' "$mj" | jq -r '.src_etag // empty')"
         src_ver="$(printf '%s' "$mj" | jq -r '.src_ver // empty')"
         # Build Metadata object
-        meta_json="$(jq -nc --arg s "$sha" --arg e "$src_etag" --arg v "$src_ver" '
-          {}
-          + (if $s != "" then {sha256:$s} else {} end)
-          + (if $e != "" then {src_etag:$e} else {} end)
-          + (if $v != "" then {src_ver:$v} else {} end)
-        ')"
+        # Every stored user-metadata field, like real S3 (empty values dropped)
+        meta_json="$(printf '%s' "$mj" | jq -c 'with_entries(select(.value != ""))')"
         jq -nc --argjson cl "$size" --arg et "$etag" --arg vid "$ver" --arg lm "$lm" --argjson md "$meta_json" \
           '{ContentLength:$cl, ETag:("\""+$et+"\""), VersionId:$vid, LastModified:$lm, Metadata:$md}'
         ;;

@@ -93,13 +93,15 @@ put_landing() {
 # Seed clean object with recovery metadata
 seed_clean() {
   local lab="$1" test_id="$2" content_file="$3" src_etag="$4" src_ver="$5"
+  local src_lm="${6:-}" src_landing_key="${7:-}" src_kh=""
+  [ -n "$src_landing_key" ] && src_kh="$(printf '%s' "$src_landing_key" | sha256sum | cut -c1-16)"
   local key="$lab/$test_id.json" dest sha
   dest="$(obj "$CLEAN_BUCKET" "$key")"
   mkdir -p "$(dirname "$dest")" "$(dirname "$(meta "$CLEAN_BUCKET" "$key")")"
   cp "$content_file" "$dest"
   sha="$(sha256sum "$content_file" | awk '{print $1}')"
-  jq -nc --arg s "$sha" --arg e "$src_etag" --arg v "$src_ver" \
-    '{sha256:$s, src_etag:$e, src_ver:$v}' >"$(meta "$CLEAN_BUCKET" "$key")"
+  jq -nc --arg s "$sha" --arg e "$src_etag" --arg v "$src_ver" --arg l "$src_lm" --arg k "$src_kh" \
+    '{sha256:$s, src_etag:$e, src_ver:$v, src_lm:$l, src_kh:$k}' >"$(meta "$CLEAN_BUCKET" "$key")"
 }
 
 inject_error() {
@@ -425,12 +427,29 @@ scenario "genuine recovery: same source identity after partial failure → Clean
 setup_case recovery_identity
 valid_json "T-R002" >"$CASE_DIR/sample.json"
 put_landing LAB-07 T-R002.json "$CASE_DIR/sample.json" "etag-same" "ver-same" "2026-12-14T10:00:00.000Z" >/dev/null
-seed_clean LAB-07 T-R002 "$CASE_DIR/sample.json" "etag-same" "ver-same"
+seed_clean LAB-07 T-R002 "$CASE_DIR/sample.json" "etag-same" "ver-same" \
+  "2026-12-14T10:00:00.000Z" "incoming/LAB-07/T-R002.json"
 run_scan
 assert_no_file "recovery → landing cleared" "$(obj "$LANDING_BUCKET" "incoming/LAB-07/T-R002.json")"
 assert_file "recovery → still clean" "$(obj "$CLEAN_BUCKET" "LAB-07/T-R002.json")"
 assert_no_file "recovery → not quarantined" "$(obj "$QUARANTINE_BUCKET" "LAB-07/T-R002.json")"
 assert_grep "recovery → CLEAN" "^CLEAN " "$CASE_DIR/out/scan.out"
+
+scenario "no versioning: identical re-upload to another key → duplicate, not recovery"
+setup_case reupload_unversioned
+valid_json "T-U001" >"$CASE_DIR/sample.json"
+# First upload: no VersionId (course account has no versioning) → clean
+put_landing LAB-07 T-U001.json "$CASE_DIR/sample.json" "etag-u" "x" "2026-12-14T10:00:00.000Z" >/dev/null
+printf 'etag-u||2026-12-14T10:00:00.000Z|\n' >"$(attr "$LANDING_BUCKET" "incoming/LAB-07/T-U001.json")"
+run_scan
+assert_file "unversioned first → clean" "$(obj "$CLEAN_BUCKET" "LAB-07/T-U001.json")"
+# Same bytes (same ETag), empty VersionId, later upload, other key → must be a duplicate
+put_landing LAB-07 T-U001-2.json "$CASE_DIR/sample.json" "etag-u" "x" "2026-12-14T10:05:00.000Z" >/dev/null
+printf 'etag-u||2026-12-14T10:05:00.000Z|\n' >"$(attr "$LANDING_BUCKET" "incoming/LAB-07/T-U001-2.json")"
+run_scan
+assert_file "unversioned re-upload → quarantine" "$(obj "$QUARANTINE_BUCKET" "LAB-07/T-U001-2.json")"
+assert_grep "unversioned re-upload → duplicate tag" "duplicate-test-id" "$CASE_DIR/tags/$QUARANTINE_BUCKET/LAB-07/T-U001-2.json"
+assert_grep "unversioned re-upload → alert" "T-U001-2.json" "$MOCK_ALERT_LOG"
 
 scenario "conditional put: existing clean without matching src → PreconditionFailed path"
 setup_case cond_put_race

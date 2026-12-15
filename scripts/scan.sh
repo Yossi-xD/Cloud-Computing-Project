@@ -260,6 +260,8 @@ head_source_object() {
   SRC_LAST_MODIFIED=""
   SRC_CONTENT_LENGTH=""
   SRC_SHA_META=""
+  # Which landing upload this is: a hash of its key (no commas, safe in --metadata)
+  SRC_KEY_HASH="$(printf '%s' "$key" | sha256sum | cut -c1-16)"
   if ! out="$("$AWS_CMD" s3api head-object --bucket "$bucket" --key "$key" --output json 2>"$errf")"; then
     return 1
   fi
@@ -535,10 +537,13 @@ check_upload_hours() {
 
 # Duplicate vs recovery:
 #   Recovery only when clean metadata records the *same source identity*
-#   (src_etag + src_ver) as the landing object we bound — not merely same SHA.
+#   (src_etag + src_ver + src_lm + src_kh) as the landing object we bound — not merely same SHA.
+#   Without bucket versioning (course account) src_ver is always empty and identical bytes
+#   have the same ETag, so the upload time (LastModified) and the landing key hash are what
+#   tell a real re-upload (duplicate) from the scanner's own unfinished move (recovery).
 check_duplicate() {
   local lab="$1" test_id="$2" local_sha="$3"
-  local key="$lab/$test_id.json" status meta remote_sha remote_etag remote_ver
+  local key="$lab/$test_id.json" status meta remote_sha remote_etag remote_ver remote_lm remote_kh
   RECOVERY_CLEAN=0
 
   status="$(object_exists "$CLEAN_BUCKET" "$key")"
@@ -556,9 +561,13 @@ check_duplicate() {
       remote_sha="$(printf '%s' "$meta" | jq -r '.Metadata.sha256 // empty')"
       remote_etag="$(printf '%s' "$meta" | jq -r '.Metadata.src_etag // empty')"
       remote_ver="$(printf '%s' "$meta" | jq -r '.Metadata.src_ver // empty')"
+      remote_lm="$(printf '%s' "$meta" | jq -r '.Metadata.src_lm // empty')"
+      remote_kh="$(printf '%s' "$meta" | jq -r '.Metadata.src_kh // empty')"
       if [ -n "$remote_etag" ] \
         && [ "$remote_etag" = "$SRC_ETAG" ] \
         && [ "${remote_ver:-}" = "${SRC_VERSION:-}" ] \
+        && [ -n "$remote_lm" ] && [ "$remote_lm" = "${SRC_LAST_MODIFIED:-}" ] \
+        && [ -n "$remote_kh" ] && [ "$remote_kh" = "${SRC_KEY_HASH:-}" ] \
         && [ -n "$remote_sha" ] && [ "$remote_sha" = "$local_sha" ]; then
         RECOVERY_CLEAN=1
         return 0
@@ -658,7 +667,7 @@ put_clean_conditional() {
     --key "$dest_key" \
     --body "$local_path" \
     --if-none-match "*" \
-    --metadata "sha256=$local_sha,src_etag=$SRC_ETAG,src_ver=${SRC_VERSION:-}" \
+    --metadata "sha256=$local_sha,src_etag=$SRC_ETAG,src_ver=${SRC_VERSION:-},src_lm=${SRC_LAST_MODIFIED:-},src_kh=${SRC_KEY_HASH:-}" \
     >/dev/null 2>"$errf"; then
     case "$(classify_aws_error "$errf")" in
       precondition)
