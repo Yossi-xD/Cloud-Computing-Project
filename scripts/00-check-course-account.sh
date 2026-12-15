@@ -64,11 +64,8 @@ try "budgets (zero-spend)"         aws budgets describe-budgets --account-id "$(
 echo
 echo "--- removing the temporary buckets"
 for X in "$B" "$T"; do
-  aws s3api list-object-versions --bucket "$X" --output json 2>/dev/null | python3 -c '
-import json,sys
-d=json.load(sys.stdin)
-o=[{"Key":i["Key"],"VersionId":i["VersionId"]} for i in d.get("Versions",[])+d.get("DeleteMarkers",[])]
-print(json.dumps({"Objects":o,"Quiet":True}) if o else "")' > /tmp/permtest-del.json
-  [ -s /tmp/permtest-del.json ] && aws s3api delete-objects --bucket "$X" --delete file:///tmp/permtest-del.json >/dev/null
+  # The course user may not list object versions, and versioning is off there anyway,
+  # so a recursive delete of the current objects empties the bucket.
+  aws s3 rm "s3://$X" --recursive >/dev/null 2>&1
   aws s3api delete-bucket --bucket "$X" && echo "removed $X"
 done
