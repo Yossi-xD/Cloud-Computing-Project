@@ -51,9 +51,9 @@ NOW="$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
   echo "Server:       $(hostname)"
   echo
   echo "The file content is not included in this mail."
-  echo "Review it with the security profile:"
-  echo "  aws s3api get-object-tagging --bucket $QUARANTINE_BUCKET --key $QUAR_KEY --profile security"
-  echo "  aws s3 cp s3://$QUARANTINE_BUCKET/$QUAR_KEY . --profile security"
+  echo "Review it with the course profile:"
+  echo "  aws s3api get-object-tagging --bucket $QUARANTINE_BUCKET --key $QUAR_KEY --profile course"
+  echo "  aws s3 cp s3://$QUARANTINE_BUCKET/$QUAR_KEY . --profile course"
 } | msmtp -t
 
 if [ "${PIPESTATUS[1]}" -eq 0 ]; then

@@ -25,11 +25,11 @@ MODE="mock"
 COURSE_AWS_ACCOUNT_ID="${COURSE_AWS_ACCOUNT_ID:-}"
 RUN_ID="R$(date -u +%Y%m%d%H%M%S)-$$"
 DEMO_LAB="LAB-07"
-LAB_PROFILE="lab-07"
-SCANNER_PROFILE="scanner"
-SECURITY_PROFILE="security"
+# Single course CLI profile (config.sh default). Never "default".
+COURSE_PROFILE="${AWS_PROFILE:-course}"
 PASSED=0
 FAILED=0
+SKIPPED=0
 
 usage() {
   cat <<EOF
@@ -38,7 +38,7 @@ Usage: $0 [--mock|--live] [--help]
   --mock   Local demonstration with mocked AWS (DEFAULT). No network, no ~/.aws.
   --live   Real S3 against the lecturer course account only. Requires:
              export COURSE_AWS_ACCOUNT_ID=<12-digit course account id>
-           Uses profiles: lab-07, scanner, security (never "default").
+           Uses AWS_PROFILE=course from config.sh (never "default").
 EOF
 }
 
@@ -53,6 +53,7 @@ done
 
 pass() { echo "PASS  $1"; PASSED=$((PASSED + 1)); }
 fail() { echo "FAIL  $1 — $2"; FAILED=$((FAILED + 1)); }
+skip() { echo "SKIP  $1 — $2"; SKIPPED=$((SKIPPED + 1)); }
 
 # ---------------------------------------------------------------------------
 # Live account gate — fail closed
@@ -67,20 +68,18 @@ verify_course_account() {
     echo "STOP: COURSE_AWS_ACCOUNT_ID must be a 12-digit account id." >&2
     exit 1
   fi
-  # Explicit profiles only — never "default". Includes security (read quarantine/logs).
-  local p acct_p
-  for p in "$LAB_PROFILE" "$SCANNER_PROFILE" "$SECURITY_PROFILE"; do
-    if ! acct_p="$(aws sts get-caller-identity --profile "$p" --query Account --output text 2>/dev/null)"; then
-      echo "STOP: cannot call sts with profile $p. Configure course keys on ccc-server first." >&2
-      exit 1
-    fi
-    if [ "$acct_p" != "$COURSE_AWS_ACCOUNT_ID" ]; then
-      echo "STOP: account mismatch. profile=$p account=$acct_p expected=$COURSE_AWS_ACCOUNT_ID" >&2
-      echo "Aborting to avoid using an unauthorized (non-course) AWS account." >&2
-      exit 1
-    fi
-  done
-  echo "course account verified: $COURSE_AWS_ACCOUNT_ID (profiles $LAB_PROFILE / $SCANNER_PROFILE / $SECURITY_PROFILE)"
+  # Explicit course profile only — never "default".
+  local acct_p
+  if ! acct_p="$(aws sts get-caller-identity --profile "$COURSE_PROFILE" --query Account --output text 2>/dev/null)"; then
+    echo "STOP: cannot call sts with profile $COURSE_PROFILE. Configure course keys on ccc-server first." >&2
+    exit 1
+  fi
+  if [ "$acct_p" != "$COURSE_AWS_ACCOUNT_ID" ]; then
+    echo "STOP: account mismatch. profile=$COURSE_PROFILE account=$acct_p expected=$COURSE_AWS_ACCOUNT_ID" >&2
+    echo "Aborting to avoid using an unauthorized (non-course) AWS account." >&2
+    exit 1
+  fi
+  echo "course account verified: $COURSE_AWS_ACCOUNT_ID (profile $COURSE_PROFILE)"
 }
 
 # ---------------------------------------------------------------------------
@@ -117,7 +116,7 @@ setup_mock() {
   export CLAMSCAN_CMD="$SCRIPT_DIR/tests/mocks/clamscan"
   export FILE_CMD="$SCRIPT_DIR/tests/mocks/file"
   export SEND_ALERT_CMD="$SCRIPT_DIR/tests/mocks/send-alert.sh"
-  export AWS_PROFILE="$SCANNER_PROFILE"
+  export AWS_PROFILE="$COURSE_PROFILE"
   export SCAN_SKIP_LOCK=1
   export SCAN_MOCK_MODE=1
   # Hours off for deterministic mock demo (outside-hours covered in unit tests)
@@ -155,7 +154,7 @@ live_put() {
   [ -n "$sha_override" ] && sha="$sha_override"
   aws s3 cp "$file" "s3://$LANDING_BUCKET/$key" \
     --metadata "sha256=$sha" \
-    --profile "$LAB_PROFILE"
+    --profile "$COURSE_PROFILE"
 }
 
 # ---------------------------------------------------------------------------
@@ -171,7 +170,7 @@ expect_clean() {
     fi
   else
     if aws s3api head-object --bucket "$CLEAN_BUCKET" --key "$DEMO_LAB/$tid.json" \
-      --profile "$SCANNER_PROFILE" >/dev/null 2>&1; then
+      --profile "$COURSE_PROFILE" >/dev/null 2>&1; then
       pass "$name → Clean"
     else
       fail "$name → Clean" "not in clean"
@@ -193,7 +192,7 @@ expect_quarantine() {
   else
     local tag
     tag="$(aws s3api get-object-tagging --bucket "$QUARANTINE_BUCKET" --key "$key" \
-      --profile "$SECURITY_PROFILE" --output json 2>/dev/null \
+      --profile "$COURSE_PROFILE" --output json 2>/dev/null \
       | jq -r '.TagSet[] | select(.Key=="reason") | .Value' || true)"
     if [ "$tag" = "$reason" ]; then
       pass "$name → Quarantine ($reason)"
@@ -208,7 +207,7 @@ run_scan_once() {
     "$SCRIPT_DIR/scan.sh" >"$WORK/scan.out" 2>"$WORK/scan.err" || true
     cat "$WORK/scan.err" >>"$WORK/scan.out"
   else
-    AWS_PROFILE="$SCANNER_PROFILE" SCAN_SKIP_LOCK=0 \
+    AWS_PROFILE="$COURSE_PROFILE" SCAN_SKIP_LOCK=0 \
       "$SCRIPT_DIR/scan.sh" >"$WORK/scan.out" 2>"$WORK/scan.err" || true
     cat "$WORK/scan.err" >>"$WORK/scan.out"
   fi
@@ -309,9 +308,44 @@ fi
 expect_quarantine "T-${RUN_ID}-EICAR.json" "clamav" "02 EICAR"
 
 echo
-echo "--- permission scenarios (plan; not executed against real AWS here) ---"
-echo "INFO  cross-lab upload → expect AccessDenied (see scripts/05-test-lab-users.sh)"
-echo "INFO  non-HTTPS upload → expect AccessDenied (see scripts/05-test-lab-users.sh)"
+echo "--- permission / policy scenarios (legacy demo numbers 1–3) ---"
+# 1 = own-folder HTTPS upload: covered by scanner scenarios above (PASS when clean/quarantine works).
+# 2 = cross-lab folder upload: not enforceable with a single course IAM user.
+skip "02 cross-lab upload" \
+  "unsupported under single-user course infrastructure (no separate lab IAM users)"
+
+# 3 = plain HTTP upload must be denied by bucket policy (DenyNonHTTPS in 01-harden-buckets.sh).
+# Never send signed course credentials / session tokens over cleartext HTTP:
+# use --no-sign-request so the probe carries no Authorization header.
+HTTP_FILE="$WORK/http-probe.json"
+cp "$F_VALID" "$HTTP_FILE"
+HTTP_KEY="incoming/$DEMO_LAB/T-${RUN_ID}-HTTP.json"
+HTTP_OUT="$WORK/http-probe.out"
+if [ "$MODE" = "mock" ]; then
+  set +e
+  "$AWS_CMD" s3 cp "$HTTP_FILE" "s3://$LANDING_BUCKET/$HTTP_KEY" \
+    --metadata "sha256=$(sha256sum "$HTTP_FILE" | awk '{print $1}')" \
+    --endpoint-url "http://s3.$AWS_REGION.amazonaws.com" \
+    --no-sign-request >"$HTTP_OUT" 2>&1
+  http_rc=$?
+  set -e
+else
+  set +e
+  aws s3 cp "$HTTP_FILE" "s3://$LANDING_BUCKET/$HTTP_KEY" \
+    --metadata "sha256=$(sha256sum "$HTTP_FILE" | awk '{print $1}')" \
+    --endpoint-url "http://s3.$AWS_REGION.amazonaws.com" \
+    --no-sign-request >"$HTTP_OUT" 2>&1
+  http_rc=$?
+  set -e
+fi
+if [ "$http_rc" -ne 0 ] && grep -qE 'AccessDenied|Forbidden|403' "$HTTP_OUT"; then
+  pass "03 HTTP upload rejection → AccessDenied (unsigned probe; no credentials on wire)"
+elif [ "$http_rc" -eq 0 ]; then
+  fail "03 HTTP upload rejection" "upload succeeded over HTTP (policy not enforced)"
+else
+  fail "03 HTTP upload rejection" "failed without AccessDenied (see $HTTP_OUT)"
+fi
+
 echo "INFO  outside-hours → covered by mocked unit tests (LastModified)."
 echo "INFO  For a genuine live outside-hours demo: upload when S3 LastModified"
 echo "      falls outside SCAN_HOURS_* on the course VM (do not fake local clocks)."
@@ -319,7 +353,7 @@ echo "      falls outside SCAN_HOURS_* on the course VM (do not fake local clock
 echo
 echo "========== demo summary =========="
 echo "Mode:       $MODE"
-echo "Assertions: $PASSED passed, $FAILED failed"
+echo "Assertions: $PASSED passed, $FAILED failed, $SKIPPED skipped"
 echo "Work dir:   $WORK (synthetic only)"
 if [ "$FAILED" -ne 0 ]; then
   exit 1

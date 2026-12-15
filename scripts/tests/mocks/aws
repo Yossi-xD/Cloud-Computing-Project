@@ -319,17 +319,26 @@ case "$cmd" in
     sub="${1:-}"; shift || true
     case "$sub" in
       cp)
-        src=""; dst=""; meta=""
+        src=""; dst=""; meta=""; endpoint=""
         while [ $# -gt 0 ]; do
           case "$1" in
             --metadata) meta="$2"; shift 2 ;;
+            --endpoint-url) endpoint="$2"; shift 2 ;;
+            --profile) shift 2 ;;
+            --no-sign-request) shift ;;
             --quiet) shift ;;
+
             *)
               if [ -z "$src" ]; then src="$1"; else dst="$1"; fi
               shift
               ;;
           esac
         done
+        # Mirror course bucket policy DenyNonHTTPS (01-harden-buckets.sh).
+        if [[ "$endpoint" == http://* ]]; then
+          echo "An error occurred (AccessDenied) when calling the PutObject operation: Access Denied" >&2
+          exit 1
+        fi
         if [[ "$src" == s3://* && "$dst" == s3://* ]]; then
           # server-side copy
           sb="${src#s3://}"; sb="${sb%%/*}"; sk="${src#s3://$sb/}"

@@ -117,7 +117,7 @@ run_scan() {
     export CLAMSCAN_CMD="$MOCKS/clamscan"
     export FILE_CMD="$MOCKS/file"
     export SEND_ALERT_CMD="$MOCKS/send-alert.sh"
-    export AWS_PROFILE=scanner
+    export AWS_PROFILE=course
     export SCAN_SKIP_LOCK=1
     export SCAN_MOCK_MODE=1
     export SCAN_HOURS_ENABLED="${SCAN_HOURS_ENABLED:-0}"
@@ -545,6 +545,52 @@ inject_error head "$LANDING_BUCKET" "incoming/LAB-07/T-HD01.json" \
 run_scan
 assert_file "head-denied → landing kept" "$(obj "$LANDING_BUCKET" "incoming/LAB-07/T-HD01.json")"
 assert_grep "head-denied → DEFER" "DEFER" "$CASE_DIR/out/scan.out"
+
+# ---- Course-account infrastructure regressions ----
+
+scenario "config loads course profile and a2g2 bucket names"
+cfg_profile="$(
+  unset AWS_PROFILE
+  # shellcheck source=../config.sh
+  source "$SCRIPTS_DIR/config.sh"
+  printf '%s' "$AWS_PROFILE"
+)"
+[ "$cfg_profile" = "course" ] && pass "config → default AWS_PROFILE=course" \
+  || fail "config → default AWS_PROFILE=course" "got '$cfg_profile'"
+case "$LANDING_BUCKET" in
+  a2g2-ccc-project-landing) pass "config → LANDING_BUCKET a2g2-*" ;;
+  *) fail "config → LANDING_BUCKET a2g2-*" "got $LANDING_BUCKET" ;;
+esac
+case "$CLEAN_BUCKET" in
+  a2g2-ccc-project-clean) pass "config → CLEAN_BUCKET a2g2-*" ;;
+  *) fail "config → CLEAN_BUCKET a2g2-*" "got $CLEAN_BUCKET" ;;
+esac
+case "$QUARANTINE_BUCKET" in
+  a2g2-ccc-project-quarantine) pass "config → QUARANTINE_BUCKET a2g2-*" ;;
+  *) fail "config → QUARANTINE_BUCKET a2g2-*" "got $QUARANTINE_BUCKET" ;;
+esac
+case "$LOGS_BUCKET" in
+  a2g2-ccc-project-log) pass "config → LOGS_BUCKET a2g2-*" ;;
+  *) fail "config → LOGS_BUCKET a2g2-*" "got $LOGS_BUCKET" ;;
+esac
+assert_grep "harden → DenyNonHTTPS" "DenyNonHTTPS" "$SCRIPTS_DIR/01-harden-buckets.sh"
+assert_grep "harden → landing JSON path" "incoming/\\*/\\*\\.json" "$SCRIPTS_DIR/01-harden-buckets.sh"
+
+scenario "HTTP upload rejected (legacy demo scenario 3 / DenyNonHTTPS)"
+setup_case http_denied
+valid_json "T-HTTP01" >"$CASE_DIR/sample.json"
+set +e
+# Unsigned on purpose: mirrors demo.sh so credentials are never sent over HTTP.
+"$MOCKS/aws" s3 cp "$CASE_DIR/sample.json" \
+  "s3://$LANDING_BUCKET/incoming/LAB-07/T-HTTP01.json" \
+  --metadata "sha256=$(sha256sum "$CASE_DIR/sample.json" | awk '{print $1}')" \
+  --endpoint-url "http://s3.$AWS_REGION.amazonaws.com" \
+  --no-sign-request >"$CASE_DIR/out/http.out" 2>&1
+http_rc=$?
+set -e
+[ "$http_rc" -ne 0 ] && pass "http → non-zero exit" || fail "http → non-zero exit" "rc=$http_rc"
+assert_grep "http → AccessDenied" "AccessDenied|Forbidden|403" "$CASE_DIR/out/http.out"
+assert_no_file "http → object not stored" "$(obj "$LANDING_BUCKET" "incoming/LAB-07/T-HTTP01.json")"
 
 # ---- Phase 2 Part A regressions ----
 

@@ -20,14 +20,16 @@
 #   send-alert.sh refuses to run without those files. scan.sh still quarantines
 #   if the mail fails.
 #
-# Usage (on ccc-server):
-#   export AWS_PROFILE=scanner
+# Usage (on ccc-server; profile/buckets come from config.sh):
+#   export AWS_PROFILE=course          # optional — config.sh already defaults to course
 #   export COURSE_AWS_ACCOUNT_ID=<12-digit course account>   # mandatory for live/cron
 #   ./scripts/scan.sh
 #
-# Cron (scan.sh locks itself — do NOT wrap with an outer flock):
+# Cron (scan.sh locks itself — do NOT wrap with an outer flock).
+# On the shared deployment VM the install path is typically under /home/yousef;
+# use the real home + clone path on that host (do not hardcode in this script):
 #   * * * * * COURSE_AWS_ACCOUNT_ID=xxxxxxxxxxxx \
-#       ~/Cloud-Computing-Project/scripts/scan.sh >>~/scan.log 2>&1
+#       /home/yousef/Cloud-Computing-Project/scripts/scan.sh >>/home/yousef/scan.log 2>&1
 #
 # Deletion: uses DeleteObject + If-Match (ETag) so S3 places a delete marker.
 # We do NOT delete by VersionId — that would make an older version current and
@@ -44,7 +46,8 @@ source ./config.sh
 # shellcheck source=scan-policy.sh
 source ./scan-policy.sh
 
-export AWS_PROFILE="${AWS_PROFILE:-scanner}"
+# config.sh already sets AWS_PROFILE=course; keep an explicit non-default fallback.
+export AWS_PROFILE="${AWS_PROFILE:-course}"
 export AWS_REGION AWS_DEFAULT_REGION
 
 SEND_ALERT_CMD="${SEND_ALERT_CMD:-$SCRIPT_DIR/send-alert.sh}"
@@ -65,13 +68,13 @@ require_course_account() {
     exit 1
   fi
   local acct
-  if ! acct="$("$AWS_CMD" sts get-caller-identity --profile "${AWS_PROFILE:-scanner}" \
+  if ! acct="$("$AWS_CMD" sts get-caller-identity --profile "${AWS_PROFILE:-course}" \
     --query Account --output text 2>/dev/null)"; then
-    echo "scan.sh: STOP — sts get-caller-identity failed for profile ${AWS_PROFILE:-scanner}." >&2
+    echo "scan.sh: STOP — sts get-caller-identity failed for profile ${AWS_PROFILE:-course}." >&2
     exit 1
   fi
   if [ "$acct" != "$COURSE_AWS_ACCOUNT_ID" ]; then
-    echo "scan.sh: STOP — account mismatch profile=${AWS_PROFILE:-scanner} got=$acct want=$COURSE_AWS_ACCOUNT_ID" >&2
+    echo "scan.sh: STOP — account mismatch profile=${AWS_PROFILE:-course} got=$acct want=$COURSE_AWS_ACCOUNT_ID" >&2
     exit 1
   fi
 }

@@ -13,18 +13,18 @@ This project secures the path from lab upload until a file is ready for processi
 ## Architecture (S3 + IAM only)
 
 ```
-Lab (IAM lab-07 / lab-12)
+Lab upload (course CLI profile)
   │  HTTPS + metadata sha256=
   ▼
-ccc-project-landing / incoming/<LAB>/*.json
-  │  scan.sh (cron, AWS_PROFILE=scanner)
-  ├─ pass  → ccc-project-clean / <LAB>/<test_id>.json
-  ├─ fail  → ccc-project-quarantine / <LAB>/<file>  (+ tag reason=…)
-  └─ log   → ccc-project-log / scanner/<date>/…
-                 + S3 server access logs under access-logs/
+a2g2-ccc-project-landing / incoming/<LAB>/*.json
+  │  scan.sh (cron, AWS_PROFILE=course)
+  ├─ pass  → a2g2-ccc-project-clean / <LAB>/<test_id>.json
+  ├─ fail  → a2g2-ccc-project-quarantine / <LAB>/<file>  (+ tag reason=…)
+  └─ log   → a2g2-ccc-project-log / scanner/<date>/…
 ```
 
-Region: `il-central-1`. All buckets: Block Public Access, SSE-S3, versioning, HTTPS only.
+Region: `il-central-1`. Buckets: Block Public Access, SSE-S3 (AWS default), HTTPS only.  
+Group prefix `a2g2-` is required by the lecturer (`scripts/config.sh`).
 
 Diagram: `diagrams/protectingbloodtest.drawio.png`.
 
@@ -33,7 +33,7 @@ Diagram: `diagrams/protectingbloodtest.drawio.png`.
 The account verification mechanism prevents accidental execution against unauthorized AWS accounts.
 
 - Do not run project scripts against the default AWS profile.
-- Use only the course IAM profiles documented below (`lab-07`, `scanner`, `security`, …).
+- Use only the course IAM profile `course` from `config.sh`.
 - Live demo / integration runs **only** on the Ubuntu course VM (`ccc-server`) after verifying the lecturer’s course account id.
 - Default for developers: **mocked** tests and `scripts/demo.sh` (no real AWS).
 
@@ -42,30 +42,26 @@ The account verification mechanism prevents accidental execution against unautho
 COURSE_AWS_ACCOUNT_ID=xxxxxxxxxxxx bash scripts/demo.sh --live
 ```
 
-## AWS profiles (course account)
+## AWS profile (course account)
 
-| Profile | IAM user | Role |
-| --- | --- | --- |
-| `lab-07` / `lab-12` | lab IAM users | Upload `*.json` to own `incoming/<LAB>/` only |
-| `scanner` | `ccc-scanner` | List/get/delete landing; put clean/quarantine/log |
-| `processing` | `ccc-processing` | Read clean |
-| `security` | `ccc-security` | Read quarantine + logs |
+| Profile | Role |
+| --- | --- |
+| `course` | Single course CLI identity used for uploads, scanning, quarantine review, and logs |
 
-`scan.sh` always uses `AWS_PROFILE=scanner` (never admin, never default).
+`scan.sh` loads `AWS_PROFILE` from `config.sh` (default `course`; never admin, never default).  
+Runtime scripts **do not** create IAM users, roles, or policies; they use the lecturer’s existing course identity and the buckets from `config.sh`.
 
-### Permissions the scanner expects
+Landing cleanup uses **conditional delete** only: `delete-object --if-match <ETag>` (never `--version-id`, never unconditional delete).  
+Landing is removed **only after** the destination object is stored (and quarantine tagging succeeds when quarantining).
 
-Already granted by Yossi’s `06-scanner-user.sh`: Get/Delete on landing `incoming/*`, Put/Get on clean, Put/Tag on quarantine, Put on `log/scanner/*`.
-
-Landing cleanup uses **conditional delete** only: `delete-object --if-match <ETag>` (no `VersionId`).  
-That creates a delete marker so older versions stay noncurrent and are not re-listed by `list-objects-v2`.  
-There is **no** unconditional delete and **no** VersionId-based delete (which would resurface an older version).
+- **Versioning enabled:** If-Match delete places a delete marker; prior versions stay noncurrent and are not listed by `list-objects-v2`.
+- **Versioning disabled:** If-Match deletes the current object permanently when the ETag still matches; there are no hidden prior versions to resurface.
 
 ## Scanner (`scripts/scan.sh`)
 
 ```bash
-# On ccc-server (course account profiles already configured):
-export AWS_PROFILE=scanner
+# On ccc-server (course profile already configured via: aws configure --profile course):
+export AWS_PROFILE=course
 export COURSE_AWS_ACCOUNT_ID=xxxxxxxxxxxx   # lecturer course account only
 ./scripts/scan.sh
 ```
@@ -78,14 +74,17 @@ Configurable demonstration thresholds: `scripts/scan-policy.sh` (`SCAN_MAX_BYTES
 
 ### Cron (internal lock only)
 
-`scan.sh` already locks with `flock` / mkdir. **Do not** wrap cron in another `flock`:
+`scan.sh` already locks with `flock` / mkdir. **Do not** wrap cron in another `flock`.
+
+On the shared deployment VM the project is installed under **`/home/yousef`** (Linux username `yousef`). Adjust only if the clone path differs on that host — do not hardcode the path into runtime scripts:
 
 ```cron
 * * * * * COURSE_AWS_ACCOUNT_ID=xxxxxxxxxxxx \
-    /home/ubuntu/Cloud-Computing-Project/scripts/scan.sh >>/home/ubuntu/scan.log 2>&1
+    /home/yousef/Cloud-Computing-Project/scripts/scan.sh >>/home/yousef/scan.log 2>&1
 ```
 
-`scan.sh` refuses to run against real AWS unless `COURSE_AWS_ACCOUNT_ID` matches `sts` for `AWS_PROFILE=scanner`.
+`scan.sh` refuses to run against real AWS unless `COURSE_AWS_ACCOUNT_ID` matches `sts get-caller-identity` for `AWS_PROFILE=course` (fail-closed).  
+**Note:** this requires the course identity to be allowed `sts:GetCallerIdentity`. If the lecturer denies STS, the scanner will refuse to run rather than proceed unsafely — confirm on the Ubuntu VM before relying on cron.
 
 ### E-mail alerts
 
@@ -127,7 +126,14 @@ EICAR and oversized files are **generated** into `demo/generated/` (gitignored).
 | 10 | Outside hours | Unit-tested via mocked `LastModified`; live needs real off-hours upload |
 | 11 | Bad schema | Quarantine `bad-schema` |
 | 12 | Oversized | Quarantine `file-too-large` |
-| — | Cross-lab / HTTP | AccessDenied — Yossi `05-test-lab-users.sh` (run on course VM only) |
+
+### Permission / policy scenarios (legacy demo numbers from lab-permission tests)
+
+| # | Scenario | Status under current infrastructure |
+| --- | --- | --- |
+| 1 | Own-folder HTTPS upload | Covered by scanner scenarios (course profile) |
+| 2 | Cross-lab folder upload | **Unsupported** — single course IAM user; not faked as AccessDenied |
+| 3 | Plain HTTP upload | **Validated** — unsigned `--no-sign-request` probe over `http://` (no course credentials on the wire); expect AccessDenied from `DenyNonHTTPS` |
 
 ## Repository layout (selected)
 
