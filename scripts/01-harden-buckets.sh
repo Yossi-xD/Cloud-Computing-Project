@@ -1,23 +1,16 @@
 #!/usr/bin/env bash
-# Step 1: lock down the four buckets.
+# Step 1: create the four buckets and lock them down.
 # Safe to run more than once: every command sets the same final state.
 #
 # Threats it handles (see the design document):
-#   V3  man-in-the-middle  -> HTTPS only (aws:SecureTransport)
-#   V10 misconfigured bucket -> block all public access, ACLs disabled, encryption on
-#   V7/V11 overwrite or delete -> versioning keeps every earlier version
-#
-# Course account (CCC_ACCOUNT=course): the course user may not change ownership, versioning or
-# encryption settings. New buckets already have ACLs off (BucketOwnerEnforced) and SSE-S3 (AES256)
-# by AWS default, so the script only reads them back; versioning stays off there, and scan.sh's
-# conditional writes (--if-none-match / --if-match) are what stop an overwrite.
+#   V3  man-in-the-middle    -> HTTPS only (aws:SecureTransport)
+#   V2  lab writes elsewhere -> uploads only to incoming/<lab>/*.json
+#   V7  open bucket          -> block all public access; AES-256 encryption (on by AWS default for new buckets)
 set -euo pipefail
 cd "$(dirname "$0")"
 source ./config.sh
-source ./policy.sh
 
-for ROLE in landing clean quarantine log; do
-  B="$(bucket_of "$ROLE")"
+for B in $ALL_BUCKETS; do
   echo "=== $B ==="
 
   # Create the bucket if it does not exist yet
@@ -32,34 +25,21 @@ for ROLE in landing clean quarantine log; do
     --public-access-block-configuration \
     BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
 
-  if [ "$CCC_ACCOUNT" = "course" ]; then
-    # Not allowed to set these here; show the AWS defaults instead
-    echo "ownership:  $(aws s3api get-bucket-ownership-controls --bucket "$B" \
-      --query 'OwnershipControls.Rules[0].ObjectOwnership' --output text 2>/dev/null || echo 'cannot read')"
-    echo "encryption: $(aws s3api get-bucket-encryption --bucket "$B" \
-      --query 'ServerSideEncryptionConfiguration.Rules[0].ApplyServerSideEncryptionByDefault.SSEAlgorithm' \
-      --output text 2>/dev/null || echo 'cannot read')"
-  else
-    # ACLs disabled: only bucket policies and IAM decide access
-    aws s3api put-bucket-ownership-controls --bucket "$B" \
-      --ownership-controls 'Rules=[{ObjectOwnership=BucketOwnerEnforced}]'
-
-    # Keep every version of every object
-    aws s3api put-bucket-versioning --bucket "$B" \
-      --versioning-configuration Status=Enabled
-
-    # Encrypt every object at rest
-    aws s3api put-bucket-encryption --bucket "$B" \
-      --server-side-encryption-configuration \
-      '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}'
+  # Bucket policy: refuse any request that is not over HTTPS
+  STATEMENTS="{
+    \"Sid\": \"DenyNonHTTPS\", \"Effect\": \"Deny\", \"Principal\": \"*\", \"Action\": \"s3:*\",
+    \"Resource\": [\"arn:aws:s3:::$B\", \"arn:aws:s3:::$B/*\"],
+    \"Condition\": {\"Bool\": {\"aws:SecureTransport\": \"false\"}}
+  }"
+  # Landing only: refuse any upload outside incoming/<lab>/*.json
+  if [ "$B" = "$LANDING_BUCKET" ]; then
+    STATEMENTS="$STATEMENTS, {
+      \"Sid\": \"DenyUploadOutsideIncomingJson\", \"Effect\": \"Deny\", \"Principal\": \"*\",
+      \"Action\": \"s3:PutObject\", \"NotResource\": \"arn:aws:s3:::$B/incoming/*/*.json\"
+    }"
   fi
+  aws s3api put-bucket-policy --bucket "$B" \
+    --policy "{\"Version\": \"2012-10-17\", \"Statement\": [$STATEMENTS]}"
 
-  # Refuse any request that is not over HTTPS, plus the rules in policies/$ROLE.json
-  apply_bucket_policy "$ROLE"
-
-  if [ "$CCC_ACCOUNT" = "course" ]; then
-    echo "done: public access blocked, HTTPS only, bucket rules (ACLs off and AES256 are AWS defaults)"
-  else
-    echo "done: public access blocked, ACLs off, versioning on, AES256 encryption, HTTPS only"
-  fi
+  echo "done: public access blocked, HTTPS only$([ "$B" = "$LANDING_BUCKET" ] && echo ', uploads only to incoming/<lab>/*.json')"
 done

@@ -133,24 +133,11 @@ EICAR and oversized files are **generated** into `demo/generated/` (gitignored).
 
 | Path | Purpose |
 | --- | --- |
-| `scripts/policy.sh` | Yossi — builds each bucket's full policy: HTTPS only + the rules in `scripts/policies/<role>.json` |
-| `scripts/policies/landing.json` | Yossi — landing refuses any upload outside `incoming/<lab>/*.json` |
-| `scripts/policies/clean.json`, `quarantine.json`, `log.json` | Yossi — who may read, write and delete each bucket (admins = root + `ADMIN_USERS`); S3 may write access logs |
-| `scripts/01-harden-buckets.sh` | Yossi — locks down all four buckets (public access, ACLs, versioning, encryption, HTTPS only) |
-| `scripts/02-check-buckets.sh` | Yossi — shows the hardening and access logging are in place, then tests one upload |
-| `scripts/03-access-logging.sh` | Yossi — creates the log bucket if needed and sends every bucket's access log to it |
-| `scripts/04-lab-users.sh` | Yossi — one IAM user per lab: may only upload `*.json` to `incoming/<its lab>/`; saves its key as a CLI profile |
-| `scripts/05-test-lab-users.sh` | Yossi — plays a lab and proves what it can and cannot do (PASS / FAIL per test) |
-| `scripts/06-scanner-user.sh` | Yossi — IAM user `ccc-scanner` (profile `scanner`) for `scan.sh`: takes files from landing, writes clean / quarantine / log, can never delete stored data |
-| `scripts/07-test-scanner-user.sh` | Yossi — proves the scanner permissions: moves, tag, log, duplicate check, and the refused deletes |
-| `scripts/08-reader-users.sh` | Yossi — users `ccc-processing` (reads clean) and `ccc-security` (reads quarantine + logs), and the bucket rules for who may read, write and delete |
-| `scripts/09-test-reader-users.sh` | Yossi — proves the processing and security-admin permissions, and that the scanner still works |
+| `scripts/01-harden-buckets.sh` | Yossi — creates the four `a2g2-ccc-project-*` buckets: block public access, HTTPS-only policy; landing accepts uploads only to `incoming/<lab>/*.json` |
+| `scripts/02-check-buckets.sh` | Yossi — shows the lock-down of each bucket, uploads one test file and shows it is stored encrypted (AES256) |
 | `scripts/10-setup-alerts.sh` | Yossi — sets up e-mail alerts on ccc-server (msmtp); settings saved outside the repo; sends a test alert |
 | `scripts/send-alert.sh` | Yossi — `send-alert.sh <lab_id> <landing key> <reason> [test_id] [quarantine_key]`: e-mails the security admin (called by `scan.sh`) |
-| `scripts/11-budget.sh` | Yossi — zero-spend budget: e-mail as soon as the account spends anything |
-| `scripts/12-landing-retention.sh` | Yossi — lifecycle rule: the copy versioning keeps in landing after a file is moved is deleted after 1 day |
-| `scripts/13-cleanup-test-data.sh` | Yossi — shows, then with `--yes` removes, every version of test and demo files (never the access logs) |
-| `scripts/config.sh` | Shared bucket/region names |
+| `scripts/config.sh` | Yossi — region, course profile `course`, bucket names (`a2g2-` prefix required by the lecturer), labs |
 | `scripts/scan.sh` / `scan-policy.sh` | Khairy — scanner |
 | `scripts/demo.sh` | Khairy — demo runner |
 | `scripts/tests/` | Mocked automated tests |
