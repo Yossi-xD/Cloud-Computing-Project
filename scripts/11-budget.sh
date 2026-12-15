@@ -9,6 +9,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 source ./config.sh
+personal_account_only "AWS Budgets is denied there"
 
 NAME="ccc-zero-spend"
 ACCOUNT="$(aws sts get-caller-identity --query Account --output text)"

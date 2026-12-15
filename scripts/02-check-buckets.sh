@@ -4,19 +4,22 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 source ./config.sh
+echo "account: $CCC_ACCOUNT  ($(aws sts get-caller-identity --query Arn --output text))"
 
 for B in $ALL_BUCKETS; do
   echo "=== $B ==="
-  echo "region:     $(aws s3api get-bucket-location --bucket "$B" --query LocationConstraint --output text)"
-  echo "versioning: $(aws s3api get-bucket-versioning --bucket "$B" --query Status --output text)"
+  echo "region:     $(aws s3api get-bucket-location --bucket "$B" --query LocationConstraint --output text 2>/dev/null || echo 'cannot read')"
+  echo "ownership:  $(aws s3api get-bucket-ownership-controls --bucket "$B" \
+    --query 'OwnershipControls.Rules[0].ObjectOwnership' --output text 2>/dev/null || echo 'cannot read')"
+  echo "versioning: $(aws s3api get-bucket-versioning --bucket "$B" --query Status --output text 2>/dev/null || echo 'cannot read')"
   echo "encryption: $(aws s3api get-bucket-encryption --bucket "$B" \
-    --query 'ServerSideEncryptionConfiguration.Rules[0].ApplyServerSideEncryptionByDefault.SSEAlgorithm' --output text)"
+    --query 'ServerSideEncryptionConfiguration.Rules[0].ApplyServerSideEncryptionByDefault.SSEAlgorithm' --output text 2>/dev/null || echo 'cannot read')"
   echo "public access block:"
   aws s3api get-public-access-block --bucket "$B" --query PublicAccessBlockConfiguration
   echo "policy statements: $(aws s3api get-bucket-policy --bucket "$B" --query Policy --output text \
     | python3 -c 'import json,sys; print([s["Sid"] for s in json.load(sys.stdin)["Statement"]])')"
   echo "access log: $(aws s3api get-bucket-logging --bucket "$B" \
-    --query 'LoggingEnabled.[TargetBucket,TargetPrefix]' --output text)"
+    --query 'LoggingEnabled.[TargetBucket,TargetPrefix]' --output text 2>/dev/null || echo 'cannot read')"
 done
 
 echo

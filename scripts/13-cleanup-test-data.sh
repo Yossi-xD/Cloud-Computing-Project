@@ -5,6 +5,8 @@
 #   - Khairy's demo.sh runs:              T-R<14 digits>-<pid>-<scenario>[...].json
 #   - decision logs of those tests:       scanner/test-*.log, scanner/<date>/...T-...log
 # S3 access logs (access-logs/) are evidence and are never touched.
+# Course account (CCC_ACCOUNT=course): versioning is off and listing versions is denied there,
+# so it lists the current objects and removes them by key.
 #
 #   ./13-cleanup-test-data.sh                      -> only shows what would be removed
 #   ./13-cleanup-test-data.sh --yes                -> removes it (admin only: the bucket rules allow no one else)
@@ -27,19 +29,24 @@ export ALL_LOGS
 TOTAL=0
 
 for B in $LANDING_BUCKET $CLEAN_BUCKET $QUARANTINE_BUCKET $LOGS_BUCKET; do
-  aws s3api list-object-versions --bucket "$B" --output json > /tmp/versions-$B.json
+  if [ "$CCC_ACCOUNT" = "course" ]; then
+    aws s3api list-objects-v2 --bucket "$B" --output json > /tmp/versions-$B.json
+  else
+    aws s3api list-object-versions --bucket "$B" --output json > /tmp/versions-$B.json
+  fi
   python3 - "/tmp/versions-$B.json" > /tmp/delete-$B.txt <<'PY'
 import json, os, re, sys
-d = json.load(open(sys.argv[1]))
+text = open(sys.argv[1]).read().strip()
+d = json.loads(text) if text else {}   # an empty bucket can give no output at all
 test_file = re.compile(r"(^|/)T-(\d+(-ok|-bad|-http)?|R\d{14}-\d+-[A-Za-z0-9._-]+)\.json$")
 test_log = re.compile(r"^scanner/(test-.*|.*-T-(\d+|R\d{14}-\d+)[-.].*)\.log$")
 all_logs = os.environ.get("ALL_LOGS") == "1"
-for item in d.get("Versions", []) + d.get("DeleteMarkers", []):
+for item in d.get("Versions", []) + d.get("DeleteMarkers", []) + d.get("Contents", []):
     k = item["Key"]
     if k.startswith("access-logs/"):
         continue
     if test_file.search(k) or test_log.match(k) or (all_logs and k.startswith("scanner/")):
-        print(k + "\t" + item["VersionId"])
+        print(k + "\t" + item.get("VersionId", ""))   # no VersionId: list-objects-v2 (course account)
 PY
   N=$(wc -l < /tmp/delete-$B.txt)
   TOTAL=$((TOTAL+N))
@@ -53,7 +60,10 @@ PY
     for PART in /tmp/delete-$B.part.*; do
       python3 -c '
 import json, sys
-objs = [dict(zip(("Key", "VersionId"), line.rstrip("\n").split("\t"))) for line in open(sys.argv[1])]
+objs = []
+for line in open(sys.argv[1]):
+    key, ver = line.rstrip("\n").split("\t")
+    objs.append({"Key": key, "VersionId": ver} if ver else {"Key": key})
 print(json.dumps({"Objects": objs, "Quiet": True}))' "$PART" > /tmp/delete-req.json
       ERRS="$(aws s3api delete-objects --bucket "$B" --delete file:///tmp/delete-req.json \
         --query 'Errors[].[Key,Code]' --output text)"

@@ -19,6 +19,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 source ./config.sh
+personal_account_only "IAM is denied there"
 source ./policy.sh
 
 check_caller_is_admin || exit 1

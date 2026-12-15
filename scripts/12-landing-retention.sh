@@ -9,6 +9,9 @@
 # Files still waiting for the scanner are current versions, so they are never touched.
 # Safe to run more than once.
 #
+# Course account (CCC_ACCOUNT=course): versioning is off there, so a moved file is gone at once and the
+# old-version rule has nothing to do; the rule is still set (allowed) and still drops unfinished uploads.
+#
 # Threats it handles (see the design document):
 #   V7 data leak -> medical data exists in one place only (clean or quarantine), not also in landing
 set -euo pipefail

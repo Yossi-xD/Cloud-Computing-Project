@@ -4,6 +4,7 @@
 set -uo pipefail
 cd "$(dirname "$0")"
 source ./config.sh
+personal_account_only "it tests the IAM reader users"
 
 LAB="LAB-07"
 PASSED=0; FAILED=0

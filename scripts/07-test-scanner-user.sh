@@ -6,6 +6,7 @@
 set -uo pipefail
 cd "$(dirname "$0")"
 source ./config.sh
+personal_account_only "it tests the IAM scanner user"
 
 S="scanner"            # scanner profile
 LABP="lab-07"          # lab profile, to put test files into landing

@@ -16,6 +16,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 source ./config.sh
+personal_account_only "IAM is denied there"
 
 USER="ccc-scanner"
 PROFILE="scanner"

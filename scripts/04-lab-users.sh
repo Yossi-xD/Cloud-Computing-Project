@@ -14,6 +14,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 source ./config.sh
+personal_account_only "IAM is denied there"
 source ./policy.sh
 
 # 1. Landing bucket: refuse any upload outside incoming/*/*.json, whoever sends it

@@ -4,6 +4,7 @@
 set -uo pipefail
 cd "$(dirname "$0")"
 source ./config.sh
+personal_account_only "it tests the IAM lab users"
 
 LAB="LAB-07"
 OTHER="LAB-12"

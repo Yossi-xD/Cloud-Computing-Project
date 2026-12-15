@@ -23,6 +23,14 @@ fi
 # 2. Harden all four buckets (same as step 1; also applies each full bucket policy)
 ./01-harden-buckets.sh
 
+if [ "$CCC_ACCOUNT" = "course" ]; then
+  echo
+  echo "SKIP access logging: the course user may not turn it on (PutBucketLogging is denied)."
+  echo "     The buckets are hardened; the access-log evidence comes from our personal account."
+  echo "     In the course account, scan.sh's decision log (s3://$LOGS_BUCKET/scanner/) is the audit trail."
+  exit 0
+fi
+
 # 3. Send the access log of each data bucket to the log bucket
 for B in $LANDING_BUCKET $CLEAN_BUCKET $QUARANTINE_BUCKET; do
   aws s3api put-bucket-logging --bucket "$B" --bucket-logging-status "{
