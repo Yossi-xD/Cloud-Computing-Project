@@ -207,9 +207,22 @@ run_scan_once() {
     "$SCRIPT_DIR/scan.sh" >"$WORK/scan.out" 2>"$WORK/scan.err" || true
     cat "$WORK/scan.err" >>"$WORK/scan.out"
   else
-    AWS_PROFILE="$COURSE_PROFILE" SCAN_SKIP_LOCK=0 \
-      "$SCRIPT_DIR/scan.sh" >"$WORK/scan.out" 2>"$WORK/scan.err" || true
-    cat "$WORK/scan.err" >>"$WORK/scan.out"
+    # cron may be running scan.sh at the same moment (it holds the lock and processes
+    # our files). Then this run exits at once — wait and retry until we get the lock,
+    # so every uploaded file has been handled before we check where it went.
+    local tries=0
+    while :; do
+      AWS_PROFILE="$COURSE_PROFILE" SCAN_SKIP_LOCK=0 \
+        "$SCRIPT_DIR/scan.sh" >"$WORK/scan.out" 2>"$WORK/scan.err" || true
+      cat "$WORK/scan.err" >>"$WORK/scan.out"
+      grep -q "another run holds" "$WORK/scan.err" || break
+      tries=$((tries + 1))
+      if [ "$tries" -ge 60 ]; then
+        echo "WARN  scan.sh lock still held after 5 minutes — checking anyway" >&2
+        break
+      fi
+      sleep 5
+    done
   fi
 }
 
@@ -217,6 +230,17 @@ echo "=== demo.sh mode=$MODE run_id=$RUN_ID ==="
 
 if [ "$MODE" = "live" ]; then
   verify_course_account
+  # The design accepts uploads only during lab hours; outside them every file is
+  # (correctly) quarantined as outside-hours, so the scenario results would be wrong.
+  if [ "${SCAN_HOURS_ENABLED:-1}" = "1" ]; then
+    HOUR_NOW=$((10#$(TZ="$SCAN_HOURS_TZ" date +%H)))
+    if [ "$HOUR_NOW" -lt "$SCAN_HOURS_START" ] || [ "$HOUR_NOW" -ge "$SCAN_HOURS_END" ]; then
+      echo "STOP: it is $(TZ="$SCAN_HOURS_TZ" date +%H:%M) in $SCAN_HOURS_TZ — uploads are accepted only" >&2
+      echo "      ${SCAN_HOURS_START}:00-${SCAN_HOURS_END}:00, so every file would go to quarantine (outside-hours)." >&2
+      echo "      Run the live demo inside those hours." >&2
+      exit 1
+    fi
+  fi
 else
   setup_mock
   echo "mock AWS root: $MOCK_S3_ROOT"
