@@ -13,8 +13,11 @@ lab --HTTPS + SHA-256--> landing --> scan.sh on ccc-server (cron, every minute)
 ```
 
 We use only S3, and the access rules are **bucket policies**, as the lecturer asked.
-Everything is in the region `il-central-1` (Tel Aviv). The picture of our design is
-`diagrams/protectingbloodtest.drawio.png`; what we built differently is in the table near the end.
+Everything is in the region `il-central-1` (Tel Aviv). There are two pictures:
+
+- `diagrams/what-we-built.png`: the system that we built, with bucket policies and without IAM users.
+- `diagrams/protectingbloodtest.drawio.png`: the approved design, with IAM users. The table near the end explains
+  the differences.
 
 The column "Attack" in the tables is the number of the attack in our design document:
 1 stolen lab key, 2 a lab that pretends to be another lab, 3 somebody in the middle of the connection,
