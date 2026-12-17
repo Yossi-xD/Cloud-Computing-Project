@@ -1,9 +1,9 @@
 {
-  "test_id": "T-DEMO-VALID",
+  "test_id": "T-0001",
   "lab_id": "LAB-07",
-  "patient_id": "P-SYN-10001",
+  "patient_id": "P-55821",
   "test_type": "CBC",
-  "sampled_at": "2026-12-14T10:15:00Z",
+  "sampled_at": "2026-12-06T08:15:00Z",
   "results": [
     { "code": "HGB", "value": 13.4, "unit": "g/dL" },
     { "code": "WBC", "value": 6.8, "unit": "10^3/uL" }

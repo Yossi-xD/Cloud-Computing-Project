@@ -1,47 +1,15 @@
-# Local AWS / SMTP credentials and profiles (never commit)
+# Keys and passwords: never in git
 .aws/
+credentials*
 *.pem
 *.key
-credentials
-credentials.json
-
-# Alert / msmtp secrets (created by 10-setup-alerts.sh outside the repo;
-# also ignore if someone copies them into the project by mistake)
+*.csv
+.env*
 .msmtprc
-msmtp.log
-smtp-pass
 alert.conf
-.config/
+smtp-pass
 
-# Environment files that may hold keys
-.env
-.env.*
-!.env.example
-
-# Scanner / test temporary artifacts
-/tmp-scan/
-*.lock
-scan.log
+# Files that the scripts or the editor make
 *.log
-!scripts/tests/**/*.log.expected
-
-# Local mock state and scratch from tests
-scripts/tests/.work/
-scripts/tests/work/
-scripts/tests/**/*.out
-scripts/tests/**/*.err
-
-# Demo runtime artifacts (EICAR, oversized, per-run workdirs)
-demo/generated/
-
-# Editor / OS junk
-.DS_Store
-.idea/
 .vscode/
-*.swp
-*~
-
-# Python / shell local caches (if any)
-__pycache__/
-*.pyc
-.cache/
+.DS_Store

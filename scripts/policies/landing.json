@@ -1,0 +1,26 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DenyNonHTTPS",
+      "Effect": "Deny",
+      "Principal": "*",
+      "Action": "s3:*",
+      "Resource": [
+        "arn:aws:s3:::a2g2-ccc-project-landing",
+        "arn:aws:s3:::a2g2-ccc-project-landing/*"
+      ],
+      "Condition": { "Bool": { "aws:SecureTransport": "false" } }
+    },
+    {
+      "Sid": "DenyUploadOutsideIncomingJson",
+      "Effect": "Deny",
+      "Principal": "*",
+      "Action": "s3:PutObject",
+      "NotResource": [
+        "arn:aws:s3:::a2g2-ccc-project-landing/incoming/LAB-07/*.json",
+        "arn:aws:s3:::a2g2-ccc-project-landing/incoming/LAB-12/*.json"
+      ]
+    }
+  ]
+}

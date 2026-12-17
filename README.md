@@ -1,159 +1,114 @@
-# Cloud Computing Project – Protecting blood test results
+# Protecting blood test results in Amazon S3
 
-Assignment 3 of the Cloud Computing course, Shenkar, 2026/27 (תשפ"ז).  
-Yousef Yousef and Khairy Krayyem.
+Assignment 3, Cloud Computing, Shenkar 2026/27. Group a2g2: Yousef Yousef and Khairy Krayyem.
 
-An HMO receives blood test results from external labs and stores them in Amazon S3.
-This project secures the path from lab upload until a file is ready for processing:
-
-- secure upload into an isolated landing bucket
-- automated scanning on `ccc-server` (`scan.sh`)
-- isolation of suspicious files in quarantine, with an e-mail alert
-
-## Architecture (S3 + IAM only)
+Outside labs upload blood test results to Amazon S3. No file goes straight to the repository:
+it waits in a separate bucket, a script checks it, and only then it moves on.
 
 ```
-Lab upload (course CLI profile)
-  │  HTTPS + metadata sha256=
-  ▼
-a2g2-ccc-project-landing / incoming/<LAB>/*.json
-  │  scan.sh (cron, AWS_PROFILE=course)
-  ├─ pass  → a2g2-ccc-project-clean / <LAB>/<test_id>.json
-  ├─ fail  → a2g2-ccc-project-quarantine / <LAB>/<file>  (+ tag reason=…)
-  └─ log   → a2g2-ccc-project-log / scanner/<date>/…
+lab --HTTPS + SHA-256--> landing --> scan.sh on ccc-server (cron, every minute)
+                                        |-- good --> clean
+                                        |-- bad  --> quarantine + reason tag + e-mail
+                                        `-- every decision --> log
 ```
 
-Region: `il-central-1`. Buckets: Block Public Access, SSE-S3 (AWS default), HTTPS only.  
-Group prefix `a2g2-` is required by the lecturer (`scripts/config.sh`).
+We use only S3, and the access rules are **bucket policies**, as the lecturer asked.
+Everything is in the region `il-central-1` (Tel Aviv). The picture of our design is
+`diagrams/protectingbloodtest.drawio.png`; what we built differently is in the table near the end.
 
-Diagram: `diagrams/protectingbloodtest.drawio.png`.
+The column "Attack" in the tables is the number of the attack in our design document:
+1 stolen lab key, 2 a lab that pretends to be another lab, 3 somebody in the middle of the connection,
+4 malware, 5 hidden dangerous content, 6 a fake or repeated result, 7 an open bucket, 8 somebody from inside.
 
-## Critical: course-account isolation
+## The bucket policies (`scripts/policies/`)
 
-The account verification mechanism prevents accidental execution against unauthorized AWS accounts.
+| Bucket | Rule | What it stops | Attack |
+| --- | --- | --- | --- |
+| all four | `DenyNonHTTPS` | requests without HTTPS | 3 |
+| landing | `DenyUploadOutsideIncomingJson` | uploads that are not `incoming/LAB-07/*.json` or `incoming/LAB-12/*.json` | 2, 5 |
+| clean, quarantine, log | `DenyDelete` | deleting a file, or setting a lifecycle rule that deletes files later | 8 |
+| clean, log | `DenyOverwrite` | saving on top of a file that is already there | 6, 8 |
+| quarantine | `DenyUploadNotFromLanding` | uploading straight into it: only a copy of a file from landing gets in | 8 |
 
-- Do not run project scripts against the default AWS profile.
-- Use only the course IAM profile `course` from `config.sh`.
-- Live demo / integration runs **only** on the Ubuntu course VM (`ccc-server`) after verifying the lecturer’s course account id.
-- Default for developers: **mocked** tests and `scripts/demo.sh` (no real AWS).
+All four buckets also have Block Public Access (attack 7). S3 encrypts every object on its disks by default (AES-256).
 
-```bash
-# Refuse live demo unless the course account is explicit and matches STS:
-COURSE_AWS_ACCOUNT_ID=xxxxxxxxxxxx bash scripts/demo.sh --live
-```
+## The files (`scripts/`)
 
-## AWS profile (course account)
-
-| Profile | Role |
+| File | What it does |
 | --- | --- |
-| `course` | Single course CLI identity used for uploads, scanning, quarantine review, and logs |
+| `config.sh` | settings: AWS profile, region, bucket names, labs, limits |
+| `01-harden-buckets.sh` | creates the four buckets and locks them |
+| `02-check-buckets.sh` | asks AWS if they are really locked |
+| `03-setup-alerts.sh` | once: prepares the e-mail alerts |
+| `scan.sh` | the scanner: ten checks on every file, then clean or quarantine |
+| `send-alert.sh` | sends one e-mail; `scan.sh` calls it |
+| `demo.sh` | the live demo: 16 scenarios, each with its expected result |
+| `sample-result.json` | an example of a good result file |
 
-`scan.sh` loads `AWS_PROFILE` from `config.sh` (default `course`; never admin, never default).  
-Runtime scripts **do not** create IAM users, roles, or policies; they use the lecturer’s existing course identity and the buckets from `config.sh`.
+## Run it (on ccc-server)
 
-Landing cleanup uses **conditional delete** only: `delete-object --if-match <ETag>` (never `--version-id`, never unconditional delete).  
-Landing is removed **only after** the destination object is stored (and quarantine tagging succeeds when quarantining).
-
-- **Versioning enabled:** If-Match delete places a delete marker; prior versions stay noncurrent and are not listed by `list-objects-v2`.
-- **Versioning disabled:** If-Match deletes the current object permanently when the ETag still matches; there are no hidden prior versions to resurface.
-
-## Scanner (`scripts/scan.sh`)
-
-```bash
-# On ccc-server (course profile already configured via: aws configure --profile course):
-export AWS_PROFILE=course
-export COURSE_AWS_ACCOUNT_ID=xxxxxxxxxxxx   # lecturer course account only
-./scripts/scan.sh
-```
-
-`copy-object --if-none-match "*"` (quarantine oversized path) is supported by the course VM’s **AWS CLI v2.43.7** ([CLI reference](https://docs.aws.amazon.com/cli/latest/reference/s3api/copy-object.html)).
-
-Checks (design §3.2): size (remote then local), file type, ClamAV, formula injection, JSON schema/values, SHA-256 vs metadata, `lab_id` vs prefix, upload hours from **S3 LastModified**, duplicate `test_id`.
-
-Configurable demonstration thresholds: `scripts/scan-policy.sh` (`SCAN_MAX_BYTES`, `SCAN_HOURS_*`, analyte ranges).
-
-### Cron (internal lock only)
-
-`scan.sh` already locks with `flock` / mkdir. **Do not** wrap cron in another `flock`.
-
-On the shared deployment VM the project is installed under **`/home/yousef`** (Linux username `yousef`). Adjust only if the clone path differs on that host — do not hardcode the path into runtime scripts:
-
-```cron
-* * * * * COURSE_AWS_ACCOUNT_ID=xxxxxxxxxxxx \
-    /home/yousef/Cloud-Computing-Project/scripts/scan.sh >>/home/yousef/scan.log 2>&1
-```
-
-`scan.sh` refuses to run against real AWS unless `COURSE_AWS_ACCOUNT_ID` matches `sts get-caller-identity` for `AWS_PROFILE=course` (fail-closed).  
-**Note:** this requires the course identity to be allowed `sts:GetCallerIdentity`. If the lecturer denies STS, the scanner will refuse to run rather than proceed unsafely — confirm on the Ubuntu VM before relying on cron.
-
-### E-mail alerts
-
-Once on `ccc-server` (secrets stay **outside** Git):
+Needed: Ubuntu 24.04 with about 3 GB of memory (for ClamAV), AWS CLI version 2, and a Gmail address
+with an App password for the alerts.
 
 ```bash
-./scripts/10-setup-alerts.sh
-# writes ~/.config/ccc/alert.conf and ~/.msmtprc (chmod 600)
+sudo apt install -y jq clamav file      # ClamAV then downloads its virus signatures by itself
+aws configure --profile course          # the course key stays in ~/.aws, never in git
+
+cd scripts
+./01-harden-buckets.sh                  # then wait about a minute, until the rules work everywhere in S3
+./02-check-buckets.sh
+./03-setup-alerts.sh
+./demo.sh                               # between 06:00 and 22:00
 ```
 
-`send-alert.sh` requires those files. Quarantine still succeeds if mail fails.
+Then `crontab -e`, with one line:
 
-## Local verification (no AWS)
+```
+* * * * * /home/yousef/Cloud-Computing-Project/scripts/scan.sh >>/home/yousef/scan.log 2>&1
+```
+
+Upload one file by hand, like a lab:
 
 ```bash
-bash scripts/tests/run-tests.sh   # scanner unit/regression tests (mocked)
-bash scripts/demo.sh              # end-to-end demo (mocked, default)
-bash scripts/demo.sh --mock       # same
+aws s3 cp sample-result.json s3://a2g2-ccc-project-landing/incoming/LAB-07/T-0001.json \
+  --profile course --region il-central-1 \
+  --metadata sha256=$(sha256sum sample-result.json | cut -d' ' -f1)
 ```
 
-These **do not** prove course-account integration.
+Every `test_id` is accepted only once, so the second time this file goes to quarantine.
 
-## Demonstration fixtures (`demo/`)
+## The ten checks of `scan.sh`
 
-See `demo/README.md`. Static synthetic JSON under `demo/fixtures/`.  
-EICAR and oversized files are **generated** into `demo/generated/` (gitignored).
+| # | Check | Reason tag | Attack |
+| --- | --- | --- | --- |
+| 1 | at most 1 MB | `file-too-large` | 5 |
+| 2 | the real type is text or JSON | `bad-filetype` | 5 |
+| 3 | ClamAV finds no malware | `clamav` | 4 |
+| 4 | valid JSON | `bad-json` | 5 |
+| 5 | no spreadsheet formula and no script | `formula-injection` | 5 |
+| 6 | exactly the agreed fields, test codes and units | `bad-schema` | 5 |
+| 7 | every value is between the limits in `config.sh` | `impossible-value` | 6 |
+| 8 | SHA-256 is the one that the lab sent | `sha256-mismatch` | 3 |
+| 9 | a known lab, and `lab_id` is the folder of the file | `lab-id-mismatch` | 2 |
+| 10 | uploaded 06:00-22:00, with a new `test_id` | `outside-hours`, `duplicate-test-id` | 1, 6 |
 
-| # | Scenario | Expected |
+## What is different from our design document, and why
+
+| In the design | What we built | Why |
 | --- | --- | --- |
-| 1 | Valid JSON | Clean |
-| 2 | EICAR (generated) | Quarantine `clamav` |
-| 3 | Exe disguised as `.json` | Quarantine `bad-filetype` |
-| 4 | Formula injection | Quarantine `formula-injection` |
-| 5 | Wrong `lab_id` | Quarantine `lab-id-mismatch` |
-| 6 | Duplicate `test_id` | First Clean, second Quarantine `duplicate-test-id` |
-| 7 | Impossible value | Quarantine `impossible-value` |
-| 8 | Broken JSON | Quarantine `bad-json` |
-| 9 | SHA-256 mismatch | Quarantine `sha256-mismatch` (wrong metadata at upload) |
-| 10 | Outside hours | Unit-tested via mocked `LastModified`; live needs real off-hours upload |
-| 11 | Bad schema | Quarantine `bad-schema` |
-| 12 | Oversized | Quarantine `file-too-large` |
+| an IAM user for every lab, for the scanner and for the security admin | one course user, and a bucket policy on every bucket | the course account has no IAM users for us, and the lecturer asked for bucket policies |
+| a lab can write only to its own folder | only the folders of known labs, and `scan.sh` compares `lab_id` with the folder | all the labs are the same course user here, so S3 cannot tell them apart |
+| Versioning | `DenyDelete` and `DenyOverwrite` | Versioning is not allowed in the course account |
+| S3 Server Access Logging | `scan.sh` writes every decision to the log bucket | Access Logging is not allowed in the course account |
+| `aws s3 mv` | first save the file in its new bucket, and only then delete it from landing | if a step fails, the file is still in landing |
 
-### Permission / policy scenarios (legacy demo numbers from lab-permission tests)
+## Known limits
 
-| # | Scenario | Status under current infrastructure |
-| --- | --- | --- |
-| 1 | Own-folder HTTPS upload | Covered by scanner scenarios (course profile) |
-| 2 | Cross-lab folder upload | **Unsupported** — single course IAM user; not faked as AccessDenied |
-| 3 | Plain HTTP upload | **Validated** — signed upload over `http://` (SigV4 sends no secret key); expect AccessDenied from `DenyNonHTTPS`. Signed on purpose: an unsigned upload is refused anyway and would prove nothing |
-
-## Repository layout (selected)
-
-| Path | Purpose |
-| --- | --- |
-| `scripts/01-harden-buckets.sh` | Yossi — creates the four `a2g2-ccc-project-*` buckets: block public access, HTTPS-only bucket policy; landing accepts uploads only to `incoming/<lab>/*.json`; clean, quarantine and log refuse every delete |
-| `scripts/02-check-buckets.sh` | Yossi — shows the lock-down of each bucket, uploads one test file and shows it is stored encrypted (AES256) |
-| `scripts/10-setup-alerts.sh` | Yossi — sets up e-mail alerts on ccc-server (msmtp); settings saved outside the repo; sends a test alert |
-| `scripts/send-alert.sh` | Yossi — `send-alert.sh <lab_id> <landing key> <reason> [test_id] [quarantine_key]`: e-mails the security admin (called by `scan.sh`) |
-| `scripts/config.sh` | Yossi — region, course profile `course`, bucket names (`a2g2-` prefix required by the lecturer), labs |
-| `scripts/scan.sh` / `scan-policy.sh` | Khairy — scanner |
-| `scripts/demo.sh` | Khairy — demo runner |
-| `scripts/tests/` | Mocked automated tests |
-| `demo/fixtures/` | Synthetic demo JSON |
-| `CC Design Document.pdf` / assignment PDFs | Submitted docs (immutable for this phase) |
-
-## Configuration assumptions (need team agreement)
-
-Documented in `scan-policy.sh`: max size 1 MiB; hours 06:00–22:00 `Asia/Jerusalem`; CBC value ranges for HGB/WBC/PLT/RBC/HCT.
-
-## Deadlines
-
-Design 13/12/2026 · Early Bird implementation 17/12/2026 · Presentation 20/12/2026.
+- Whoever holds the course key can also upload straight to clean. `scan.sh` writes a `CLEAN` line in the log
+  for every file that it saves there, so a file without such a line did not come from the scanner. But with the
+  same key somebody can also add a false line to the log.
+- We record the decisions of the scanner, but not who read a file.
+- If the server stops after a good file was saved in clean and before it was deleted from landing, the next run
+  reports it as `duplicate-test-id`. This is a false alarm: the result is already safe in clean.
+- The lab must give every file its own name, for example the `test_id`. A second upload with the same name in the
+  same minute replaces the first one.

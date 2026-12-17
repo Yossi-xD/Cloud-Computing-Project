@@ -1,22 +1,30 @@
 #!/usr/bin/env bash
-# Shared settings for every project script. Load with: source config.sh
+# The settings that the scripts share. They load this file with: source ./config.sh
 
-export AWS_REGION="il-central-1"           # Israel (Tel Aviv): every resource lives here
-export AWS_DEFAULT_REGION="$AWS_REGION"
+# AWS. The keys of the course user are in ~/.aws on the server, never in this repo
+export AWS_PROFILE="course"
+export AWS_REGION="il-central-1"            # Israel (Tel Aviv)
+export PATH="/usr/local/bin:$PATH"          # the AWS CLI is here, so it is found also when cron starts us
 
-# The lecturer's course account: CLI access only, through the profile "course"
-# (set up once with: aws configure --profile course; the keys stay in ~/.aws, never in the repo).
-export AWS_PROFILE="${AWS_PROFILE:-course}"
+# The four buckets. The lecturer requires names that start with our group name, a2g2
+PREFIX="a2g2-ccc-project"
+LANDING_BUCKET="$PREFIX-landing"            # the labs upload here
+CLEAN_BUCKET="$PREFIX-clean"                # files that passed all the checks
+QUARANTINE_BUCKET="$PREFIX-quarantine"      # suspicious files, kept as evidence
+LOG_BUCKET="$PREFIX-log"                    # every decision of the scanner
 
-# The lecturer requires every bucket name to start with our group name and a hyphen.
-export GROUP="a2g2"
+# The rules that scan.sh checks
+LABS="LAB-07 LAB-12"                        # a new lab: add it here and in policies/landing.json, then run 01
+MAX_BYTES=1048576                           # 1 MB
+OPEN_HOUR=6                                 # uploads are accepted from 06:00
+CLOSE_HOUR=22                               # until 22:00, Israel time
 
-export LANDING_BUCKET="$GROUP-ccc-project-landing"         # labs upload here; nothing reads it but the checks
-export CLEAN_BUCKET="$GROUP-ccc-project-clean"             # files that passed every check (the repository)
-export QUARANTINE_BUCKET="$GROUP-ccc-project-quarantine"   # suspicious files
-export LOGS_BUCKET="$GROUP-ccc-project-log"                # the scanner's decision log
-
-export ALL_BUCKETS="$LANDING_BUCKET $CLEAN_BUCKET $QUARANTINE_BUCKET $LOGS_BUCKET"
-
-# The labs that may upload, each to its own folder incoming/<LAB>/
-export LABS="LAB-07 LAB-12"
+# The tests that we know: the lowest value, the highest value and the unit. The limits are wide on purpose:
+# they stop typing mistakes and fakes, not the real result of a very sick patient
+RANGES='{
+  "HGB": [1, 30, "g/dL"],
+  "WBC": [0, 1000, "10^3/uL"],
+  "PLT": [0, 5000, "10^3/uL"],
+  "RBC": [0.1, 15, "10^6/uL"],
+  "HCT": [1, 90, "%"]
+}'

@@ -1,8 +1,0 @@
-{
-  "test_id": "T-DEMO-SCHEMA",
-  "lab_id": "LAB-07",
-  "patient_id": "P-SYN-10011",
-  "test_type": "CBC",
-  "sampled_at": "2026-12-14T10:15:00Z",
-  "results": []
-}
